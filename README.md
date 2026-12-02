@@ -103,11 +103,13 @@ The above text can be parsed by **Luming** into a visual interface preview:
     <div class="entity footer">&lt; Footer /&gt;</div>
 </div>
 
-Or further, to generate front-end code components:
+Luming itself compiles documents to HTML; the same structure can also serve as a component
+skeleton that your project or an AI maps to Vue / React components (the CLI no longer emits
+framework component code):
 
 ```vue
 <script setup>
-// App.vue
+// App.vue — composed by your project, not a CLI product
 import Header from './components/Header.vue';
 import Sidebar from './components/Sidebar.vue';
 import Main from './components/Main.vue';
@@ -125,28 +127,9 @@ import Footer from './components/Footer.vue';
 </style>
 ```
 
-```vue
-<script setup>
-// Main.vue
-import Tabs from './Tabs.vue';
-import Content from './Content.vue';
-</script>
-
-<template>
-    <Tabs />
-    <Content />
-</template>
-
-<style scoped>
-</style>
-
-...
-```
-_Note: `App.vue` illustrates how to compose generated components; it is not a `lum generate` product. The generator emits one component file per entity and does not create an entry file._
-
 Or let your AI editor (agent) understand **Luming** directly: this project maintains
 a **luming skill** (a domain-knowledge file written for AI coding agents) and ships a
-CLI command `lum skill add` to install it into any project, so agents can correctly
+CLI command `lum skill install` to install it into a project, so agents can correctly
 write, edit, and debug `.luming` files — see [Integration Roadmap](#integration-roadmap) below.
 
 In the quick example, we defined a page structure containing Header, Sidebar, Main, and Footer. Inside Main, there are Tabs and Content, and Content further contains Form and Preview. With concise syntax, we can clearly express the page's hierarchical relationships and layout.
@@ -396,96 +379,97 @@ Add conditional display syntax.
 
 # Usage
 
-<span style='color: #ffb464; font-weight: bold;'>**Luming**</span> provides a command-line tool to compile its textual descriptions into visual previews or structured front-end code components. To cater to different scenarios, the CLI offers three command families: **preview**, **component generation**, and **skill installation**:
+<span style='color: #ffb464; font-weight: bold;'>**Luming**</span> provides the command-line tool `lum`, which compiles `.luming` text to HTML. Command behavior is **fixed**: the same command with the same input always produces the same output. It never probes the environment for tool directories or changes formats based on the environment; pass an explicit option when another location is needed.
 
 The CLI is published on npm as **`luming-say`** and installs the command **`lum`**:
 
 ```bash
-npx luming-say preview page.luming        # run without installing
-npm install -g luming-say                 # global install
-lum preview page.luming -o page.html      # afterwards
+npx luming-say g -i page.luming --html -o page.html   # run without installing
+npm install -g luming-say                             # global install
+lum g -i page.luming --html -o page.html              # afterwards
 ```
 
 ## Command Reference
 
-The command is **`lum`** (npm package `luming-say`); without a global install, use `npx luming-say` in place of `lum`.
-
 | Command | Purpose |
 | --- | --- |
-| `lum preview <input.luming> [-o output.html]` | Compile to a single-file HTML preview |
-| `lum generate <input.luming> [-o outdir] [-f html\|vue\|react] [-c config.json]` | Generate HTML / Vue / React component files |
-| `lum skill add [--tool <id>] [--scope project\|user] [--dir <skills-root>] [--force]` | Install the luming skill into a project or user directory |
-| `lum`, `lum --help`, `lum help` | Print command help |
+| `lum preview <input.luming>` | Compile to a complete visual HTML document, write it to a temp file, and open it in the default browser |
+| `lum g -i <input> [-o <output>] [--pure] [--html]` | Compile to HTML; the fragment goes to stdout by default |
+| `lum generate ...` | Identical to `lum g` |
+| `lum skill install [--path <tool-root>] [--force]` | Install the luming skill |
+| `lum skill remove [--path <tool-root>] [--all]` | Remove the luming skill |
+| `lum --version` / `lum -V` | Print the version |
+| `lum --help` / `lum -h` | Print help |
+
+### `lum g`
+
+Compiles a document to HTML.
+
+- `-i, --input <path>`: input file; reads **stdin** when omitted. The extension is not
+  checked — any readable text is parsed.
+- `-o, --output <path>`: output file; writes **stdout** when omitted, so `lum g` works as a
+  pipe filter inside other programs (for example as a Markdown component).
+- `--pure`: pure mode. Visual mode is the default.
+- `--html`: wrap the fragment in a complete HTML document (`<!doctype html>`, `<head>`,
+  `<body>`) that a browser can open directly. It is still a single file with inline CSS.
+- `--framework`: **removed**. Vue / React component generation is no longer provided.
+
+The two modes:
+
+- **Visual mode (default)**: adds Luming's default look to every entity — level-colored
+  borders, 8px radius, the Fluent layered shadow, Segoe UI, entity labels, and equal
+  division for `+` row children. Explicit styles override these defaults. Suited to quick
+  layout checks and Markdown previews.
+- **Pure mode (`--pure`)**: emits only the styles you wrote — no borders, colors, shadows,
+  padding, or labels. Only layout-essential `display: flex` / `flex-direction` is added.
+  Suited to automation pipelines where the host project owns the final appearance.
+
+Output is a `<div class="luming-page">` fragment by default. Diagnostics go to **stderr**
+and never pollute the HTML on stdout.
 
 ### `lum preview`
 
-- Input: one `.luming` file; one document is exactly one page.
-- Output: a single HTML file (inline CSS, Fluent 2 defaults, diagnostics listed at the end).
-- `-o, --out`: output path, default `luming.preview.html` (relative to the current directory).
+Fixed behavior with no options: compile in visual mode to a complete HTML document, write it
+to the system temp directory, open it in the default browser, and print the temp file path
+to stdout. Input comes from the positional argument or stdin.
 
-### `lum generate`
+### `lum skill`
 
-- Output: one component file per entity present in the page root (PascalCase file names;
-  entities that collide with HTML tags get a `My` prefix).
-- `-o, --out`: output directory, default `generated/`.
-- `-f, --framework`: `html` (default) | `vue` | `react`.
-- `-c, --config`: config file, default `luming.config.json` in the current directory. Fields:
-  `componentRename` (`Record<string, string>`, explicit rename, highest priority) and
-  `reservedPrefix` (prefix for reserved HTML tag names, default `My`).
-- **No entry file is generated** (such as `App.vue`); create the entry yourself and compose
-  the generated components.
+| Usage | Target |
+| --- | --- |
+| `lum skill install` | `<project root>/.agents/skills/luming/SKILL.md` |
+| `lum skill install --path .dsh` | `<project root>/.dsh/skills/luming/SKILL.md` |
+| `lum skill remove` | Delete the default `.agents` copy |
+| `lum skill remove --path .dsh` | Delete the copy under that tool root |
+| `lum skill remove --all` | Delete every `<dir>/skills/luming/SKILL.md` under first-level directories |
 
-### `lum skill add`
-
-Installs the canonical skill copy into the conventional location of an AI coding agent.
-Without `--tool`, existing `.dsh`/`.claude`/`.opencode`/`.agents` directories are detected
-(all project-level matches are installed) and `.agents/skills` is the fallback. See
-"Integration Roadmap - Skill Integration" below for the full path table and idempotency /
-`--force` behavior.
+- **Project root**: the nearest ancestor containing `.git`; otherwise the current directory.
+- `install` is idempotent (`Up to date`); differing content is refused unless `--force`.
+- `remove` deletes only `skills/luming/SKILL.md` and prunes empty `luming/` and `skills/`
+  directories; a missing copy prints `Not installed` and exits `0`.
+- `--all` matches only `<dir>/skills/luming/SKILL.md`, does not recurse, and never deletes
+  other skills or ordinary files.
+- No tool detection and no project/user scopes: the install location is decided solely by
+  `--path`.
 
 ### Help and errors
 
 - No arguments or `--help`: print help, exit code `0`.
 - Unknown command, unknown option, extra argument, missing option value, missing input
-  file, invalid config: error on stderr, exit code `1`.
-- Diagnostic and exit-code rules are described in "Diagnostics and Exit Codes" below.
-
-## Preview Mode
-
-In preview mode, **Luming** will generate a single HTML document as much as possible, embedding all HTML, CSS, and JavaScript content within one file, so it can be directly rendered by browsers or other tools. In this mode, **Luming** automatically adds some basic styles to each entity to ensure they are visually discernible and clearly demonstrate the hierarchical relationships between them. These basic styles include:
-
-* **Borders**: Each entity has a default border, making its boundaries clearly visible in the preview.
-
-* **Hierarchy & Border Colors**: Entities at different hierarchical levels are assigned different border colors to help distinguish their relationships.
-
-* **Margins & Padding**: Entities have some default margins and padding to ensure content doesn't stick to the borders.
-* **Equal horizontal division**: Children in a `+` horizontal group split the remaining width equally by default (`flex: 1 1 0`); children with an explicit `width` or `flex` keep their own setting.
-* **Fluent 2 look**: The default visuals follow Microsoft's Fluent 2 design language — level colors come from the Fluent 2 shared palette (brand blue, purple, green, orange, red, teal), entities use the 8px medium corner radius and the layered Fluent elevation-4 shadow, and the page renders in Segoe UI. Explicitly specified styles still take priority over these defaults.
-
-* **Entity Names**: The name of each entity is displayed inside it for easy identification in the preview.
-
-When you explicitly specify styles, these basic styles are overridden. For example, if you set `border: none` for an entity, its border will no longer be displayed. Or if you set a specific background color or border color for an entity, those styles will override the defaults.
-
-## Generate Mode
-
-In generate mode, **Luming** creates a separate file for each entity, containing only the style attributes you explicitly specified and the necessary layout attributes. This means if you don't specify any styles for an entity, the generated code will contain no style attributes. However, essential CSS properties for layout (like `display: flex`, `flex-direction`, etc.) are automatically added to ensure the entity's layout relationships are correct.
-
-Through parameter control, you can choose to generate component code for Vue, React, or HTML. Relationships between multiple components are connected via import statements or other means to ensure they can be correctly combined into a complete interface.
-
-Note: Users can write complex interface structures using **Luming**, but since **Luming**'s generate mode creates a separate file for each component, a complex structure might generate a large number of files, requiring proper organization and management.
-
-## Generation-Time Transformation:
-
-Due to limitations inherent in HTML, **Luming** transforms certain specific component names when compiling and generating component files. For example, if you define an entity named `Header`, it might be transformed to `MyHeader` or another name during compilation to avoid conflicts with HTML's `<header>` tag. These transformation rules can be adjusted via configuration files to meet the needs of different projects. **Luming** does not use random strings for component names; it transforms them according to predefined rules to ensure the generated component names have a degree of readability and consistency. In complex projects, there is still a possibility that **Luming**'s automatically transformed component names might conflict with existing component names; it is recommended to manually adjust the configuration in such cases.
+  file: error on stderr, exit code `1`.
 
 ## Diagnostics and Exit Codes
 
-Both preview and generate print parse/compile diagnostics to **standard error** (the preview HTML still embeds the diagnostic list):
+Both `lum g` and `lum preview` print parse/compile diagnostics to **standard error** (the
+preview HTML still embeds the diagnostic list):
 
 * Exit code `0`: success, or warnings only;
-* Exit code `1`: at least one `error`-level diagnostic (output files are still written for inspection), or a runtime error such as invalid arguments or a missing input file.
+* Exit code `1`: at least one `error`-level diagnostic (outputs are still written for
+  inspection), or a runtime error such as invalid arguments or a missing input file.
 
-A structure line that cannot be parsed is reported as an `error` (that line is skipped), and an unrecognized style token is a `warning` (that token is dropped), so scripts can decide whether the output is complete.
+A structure line that cannot be parsed is reported as an `error` (that line is skipped), and
+an unrecognized style token is a `warning` (that token is dropped), so scripts can decide
+whether the output is complete.
 
 # Integration Roadmap
 
@@ -498,39 +482,29 @@ for AI coding agents (syntax cheat sheet, authoring conventions, debugging guida
 whose **canonical copy is [skill/SKILL.md](skill/SKILL.md)**, the single source of truth.
 Update it whenever the syntax or semantics change (see [AGENTS.md](AGENTS.md)).
 
-Install command:
+The install location is decided **solely by the arguments**; no tool detection, so the same
+command always behaves the same way:
 
 ```bash
-lum skill add [--tool <id>] [--scope project|user] [--dir <skills-root>] [--force]
+lum skill install                       # <project root>/.agents/skills/luming/SKILL.md
+lum skill install --path .dsh           # <project root>/.dsh/skills/luming/SKILL.md
+lum skill install --path .claude        # <project root>/.claude/skills/luming/SKILL.md
+lum skill remove                        # delete the default .agents copy
+lum skill remove --path .dsh            # delete the copy under that tool root
+lum skill remove --all                  # delete every */skills/luming/SKILL.md under first-level dirs
 ```
 
-(The npm package is `luming-say`; with npx, run `npx luming-say skill add ...`.)
-
-* `--scope project` (default): installs into the **current project**, committed with the
-  repository and shared with the team — the highest-precedence scope;
-* `--scope user`: installs into the **per-user** directory, visible to all projects on
-  this machine;
-* `--tool` selects a tool; when omitted, existing tool directories are detected (several
-  project-level ones are all installed into);
-* `--dir` sets the skill root directory explicitly (a `luming/` subdirectory is created
-  there) for editors that are not built in;
-* Idempotent: an identical `luming/SKILL.md` is skipped; a different one fails without
-  `--force`;
-* Once installed, the agent discovers the skill in its next session and can correctly
-  write, edit, and debug `.luming` files.
-
-Conventional locations per tool:
-
-| `--tool` | Project (`--scope project`) | User (`--scope user`) |
-| --- | --- | --- |
-| `dsh` | `.dsh/skills/luming/SKILL.md` | `$DSH_HOME/skills/luming/SKILL.md` (default `~/.dsh/skills`) |
-| `claude` | `.claude/skills/luming/SKILL.md` | `~/.claude/skills/luming/SKILL.md` |
-| `opencode` | `.opencode/skills/luming/SKILL.md` | `~/.config/opencode/skills/luming/SKILL.md` (honors `XDG_CONFIG_HOME`) |
-| `agents` | `.agents/skills/luming/SKILL.md` | `~/.agents/skills/luming/SKILL.md` |
-
-`agents` is the cross-tool convention directory (Agent Skills standard; DSH and OpenCode
-read it directly). When no tool directory is detected, `--scope project` falls back to
-`.agents/skills`; `--scope user` requires an explicit `--tool` (or `--dir`).
+* **Project root**: the nearest ancestor containing `.git`; otherwise the current directory.
+* `--path <tool-root>` names a **tool root** (such as `.dsh`); the command appends
+  `skills/luming/SKILL.md` beneath it.
+* `install` is idempotent (`Up to date`); differing content fails without `--force`.
+* `remove` deletes only `skills/luming/SKILL.md` and prunes empty `luming/` and `skills/`
+  directories; a missing copy prints `Not installed` and exits `0`.
+* `remove --all` matches only `<dir>/skills/luming/SKILL.md`, does not recurse, and never
+  deletes other skills or ordinary files. A match is treated as a luming-say artifact.
+* There is no `--scope user`: the same command must not write to different locations based
+  on the user environment. For a user-level install, run the command there or point
+  `--path` at an absolute path.
 
 > The original vision was "translate `.luming` into natural-language descriptions
 > and hand them to a chat AI to generate code". The skill approach hands the syntax
@@ -540,6 +514,17 @@ read it directly). When no tool directory is detected, `--scope project` falls b
 ## Markdown Integration
 
 ![TODO](./img/todo.svg)
+
+`lum g` reads stdin and writes stdout by default, so it already works as a filter in a
+Markdown build pipeline:
+
+```bash
+cat page.luming | lum g            # visual-mode fragment for a Markdown preview
+cat page.luming | lum g --pure     # pure-mode fragment; the host decides the look
+```
+
+Automatic translation of a ` ```luming ` fence (a build plugin calling `lum g`) is still
+planned.
 
 <pre>
 &grave;&grave;&grave;**Luming**<br>

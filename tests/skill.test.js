@@ -5,8 +5,6 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const skill = require("../dist/src/skill.js");
-
 const ROOT = path.join(__dirname, "..");
 const CLI = path.join(ROOT, "dist", "cli.js");
 const SKILL_SOURCE = path.join(ROOT, "skill", "SKILL.md");
@@ -16,186 +14,146 @@ function tmpdir(prefix) {
     return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
-/** A throwaway project directory with a `.git` marker so project-root detection is stable. */
+/** Throwaway project with a `.git` marker so project-root detection is stable. */
 function makeProject() {
     const dir = tmpdir("luming-skill-project-");
     fs.mkdirSync(path.join(dir, ".git"));
     return dir;
 }
 
-function run(args, cwd, env) {
+function run(args, cwd) {
     return spawnSync(process.execPath, [CLI, ...args], {
         cwd: cwd || ROOT,
         encoding: "utf8",
-        env: { ...process.env, ...env },
     });
 }
 
-function installedFile(root, toolDir) {
-    return path.join(root, toolDir, "luming", "SKILL.md");
+function skillFile(project, toolRoot) {
+    return path.join(project, toolRoot, "skills", "luming", "SKILL.md");
 }
 
 test("canonical skill file has valid frontmatter and cheat sheet", () => {
     assert.ok(fs.existsSync(SKILL_SOURCE), "skill/SKILL.md is missing");
     assert.match(SKILL_CONTENT, /^---\nname: luming\ndescription: /);
     assert.ok(SKILL_CONTENT.includes("## Cheat sheet"));
-    assert.ok(SKILL_CONTENT.includes("A / B"));
 });
 
-test("tool registry exposes the documented tools and skill roots", () => {
-    assert.deepEqual(skill.skillToolIds(), ["dsh", "claude", "opencode", "agents"]);
-
-    const home = tmpdir("luming-skill-env-");
-    const env = {
-        homeDir: home,
-        dshHome: path.join(home, ".dsh"),
-        configHome: path.join(home, ".config"),
-        agentsHome: path.join(home, ".agents"),
-    };
-    assert.equal(
-        skill.findSkillTool("claude").userSkillsDir(env),
-        path.join(home, ".claude", "skills")
-    );
-    assert.equal(
-        skill.findSkillTool("opencode").userSkillsDir(env),
-        path.join(home, ".config", "opencode", "skills")
-    );
-    assert.equal(
-        skill.findSkillTool("dsh").userSkillsDir(env),
-        path.join(home, ".dsh", "skills")
-    );
-    assert.equal(skill.findSkillTool("nope"), undefined);
-});
-
-test("resolveProjectRoot walks up to the nearest .git", () => {
+test("skill install defaults to .agents/skills/luming/SKILL.md", () => {
     const project = makeProject();
-    const nested = path.join(project, "apps", "web");
-    fs.mkdirSync(nested, { recursive: true });
-    assert.equal(skill.resolveProjectRoot(nested), project);
-});
-
-test("detectProjectTools reports only existing tool marker directories", () => {
-    const project = makeProject();
-    fs.mkdirSync(path.join(project, ".claude"));
-    fs.mkdirSync(path.join(project, ".opencode"));
-    assert.deepEqual(
-        skill.detectProjectTools(project).map((tool) => tool.id),
-        ["claude", "opencode"]
-    );
-});
-
-test("skill add --tool claude installs the canonical bundle into the project", () => {
-    const project = makeProject();
-    const result = run(["skill", "add", "--tool", "claude"], project);
+    const result = run(["skill", "install"], project);
     assert.equal(result.status, 0, result.stderr);
-    const filePath = installedFile(project, path.join(".claude", "skills"));
-    assert.ok(fs.existsSync(filePath), "installed skill file missing");
-    assert.equal(fs.readFileSync(filePath, "utf8"), SKILL_CONTENT);
-    assert.ok(result.stdout.includes("installed"));
+    const target = skillFile(project, ".agents");
+    assert.ok(fs.existsSync(target), "installed skill file missing");
+    assert.equal(fs.readFileSync(target, "utf8"), SKILL_CONTENT);
+    assert.ok(result.stdout.includes(target));
 });
 
-test("skill add auto-detects every existing project tool directory", () => {
+test("skill install --path .dsh targets .dsh/skills/luming/SKILL.md", () => {
     const project = makeProject();
-    fs.mkdirSync(path.join(project, ".dsh"));
-    fs.mkdirSync(path.join(project, ".opencode"));
-    const result = run(["skill", "add"], project);
+    const result = run(["skill", "install", "--path", ".dsh"], project);
     assert.equal(result.status, 0, result.stderr);
-    assert.ok(fs.existsSync(installedFile(project, path.join(".dsh", "skills"))));
-    assert.ok(fs.existsSync(installedFile(project, path.join(".opencode", "skills"))));
+    assert.ok(fs.existsSync(skillFile(project, ".dsh")));
+    assert.ok(!fs.existsSync(skillFile(project, ".agents")));
 });
 
-test("skill add falls back to .agents/skills when no tool directory exists", () => {
+test("skill install is idempotent when the copy is unchanged", () => {
     const project = makeProject();
-    const result = run(["skill", "add"], project);
-    assert.equal(result.status, 0, result.stderr);
-    assert.ok(fs.existsSync(installedFile(project, path.join(".agents", "skills"))));
-    assert.ok(result.stdout.includes(".agents/skills"));
-});
-
-test("skill add is idempotent when the installed copy is unchanged", () => {
-    const project = makeProject();
-    fs.mkdirSync(path.join(project, ".claude"));
-    run(["skill", "add", "--tool", "claude"], project);
-    const second = run(["skill", "add", "--tool", "claude"], project);
+    run(["skill", "install"], project);
+    const second = run(["skill", "install"], project);
     assert.equal(second.status, 0, second.stderr);
-    assert.ok(second.stdout.includes("up to date"));
+    assert.ok(second.stdout.includes("Up to date"));
 });
 
-test("skill add refuses to overwrite a different copy without --force", () => {
+test("skill install refuses a different copy without --force", () => {
     const project = makeProject();
-    fs.mkdirSync(path.join(project, ".claude"));
-    const filePath = installedFile(project, path.join(".claude", "skills"));
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, "stale skill\n", "utf8");
+    const target = skillFile(project, ".agents");
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, "stale skill\n", "utf8");
 
-    const refused = run(["skill", "add", "--tool", "claude"], project);
+    const refused = run(["skill", "install"], project);
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /--force/);
-    assert.equal(fs.readFileSync(filePath, "utf8"), "stale skill\n");
+    assert.equal(fs.readFileSync(target, "utf8"), "stale skill\n");
 
-    const forced = run(["skill", "add", "--tool", "claude", "--force"], project);
+    const forced = run(["skill", "install", "--force"], project);
     assert.equal(forced.status, 0, forced.stderr);
-    assert.equal(fs.readFileSync(filePath, "utf8"), SKILL_CONTENT);
+    assert.equal(fs.readFileSync(target, "utf8"), SKILL_CONTENT);
     assert.ok(forced.stdout.includes("--force"));
 });
 
-test("skill add --scope user --tool dsh honors DSH_HOME", () => {
+test("skill remove deletes the default .agents copy and prunes empty dirs", () => {
     const project = makeProject();
-    const dshHome = tmpdir("luming-skill-dsh-");
-    const result = run(
-        ["skill", "add", "--scope", "user", "--tool", "dsh"],
-        project,
-        { DSH_HOME: dshHome }
-    );
+    run(["skill", "install"], project);
+    const target = skillFile(project, ".agents");
+
+    const result = run(["skill", "remove"], project);
     assert.equal(result.status, 0, result.stderr);
-    assert.ok(fs.existsSync(path.join(dshHome, "skills", "luming", "SKILL.md")));
+    assert.ok(!fs.existsSync(target));
+    assert.ok(!fs.existsSync(path.join(project, ".agents", "skills", "luming")));
+    assert.ok(result.stdout.includes("Removed"));
 });
 
-test("skill add --scope user auto-detects existing user tool markers", () => {
+test("skill remove reports a missing copy without failing", () => {
     const project = makeProject();
-    const fakeHome = tmpdir("luming-skill-home-");
-    fs.mkdirSync(path.join(fakeHome, ".claude"));
-    const result = run(["skill", "add", "--scope", "user"], project, {
-        HOME: fakeHome,
-        USERPROFILE: fakeHome,
-        DSH_HOME: path.join(fakeHome, ".dsh"),
-    });
+    const result = run(["skill", "remove"], project);
     assert.equal(result.status, 0, result.stderr);
-    assert.ok(fs.existsSync(path.join(fakeHome, ".claude", "skills", "luming", "SKILL.md")));
-    // The real user profile must not be touched by the test.
-    assert.ok(!fs.existsSync(path.join(fakeHome, ".dsh", "skills")));
+    assert.ok(result.stdout.includes("Not installed"));
 });
 
-test("skill add --scope user fails when nothing is detected", () => {
+test("skill remove --path targets only that tool root", () => {
     const project = makeProject();
-    const fakeHome = tmpdir("luming-skill-empty-");
-    const result = run(["skill", "add", "--scope", "user"], project, {
-        HOME: fakeHome,
-        USERPROFILE: fakeHome,
-        DSH_HOME: path.join(fakeHome, ".dsh"),
-    });
+    run(["skill", "install", "--path", ".dsh"], project);
+    run(["skill", "install"], project);
+
+    const result = run(["skill", "remove", "--path", ".dsh"], project);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(!fs.existsSync(skillFile(project, ".dsh")));
+    assert.ok(fs.existsSync(skillFile(project, ".agents")));
+});
+
+test("skill remove --all removes every first-level */skills/luming copy", () => {
+    const project = makeProject();
+    run(["skill", "install", "--path", ".dsh"], project);
+    run(["skill", "install", "--path", ".claude"], project);
+    run(["skill", "install"], project);
+
+    const result = run(["skill", "remove", "--all"], project);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(!fs.existsSync(skillFile(project, ".dsh")));
+    assert.ok(!fs.existsSync(skillFile(project, ".claude")));
+    assert.ok(!fs.existsSync(skillFile(project, ".agents")));
+    assert.equal(result.stdout.match(/Removed:/g).length, 3);
+});
+
+test("skill remove --all keeps unrelated directories", () => {
+    const project = makeProject();
+    const unrelated = path.join(project, "src");
+    fs.mkdirSync(unrelated, { recursive: true });
+    fs.writeFileSync(path.join(unrelated, "index.ts"), "export {};\n", "utf8");
+
+    const result = run(["skill", "remove", "--all"], project);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(fs.existsSync(path.join(unrelated, "index.ts")));
+    assert.ok(result.stdout.includes("No luming skill found"));
+});
+
+test("skill remove rejects --all combined with --path", () => {
+    const project = makeProject();
+    const result = run(["skill", "remove", "--all", "--path", ".dsh"], project);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /No user-level tool directory detected/);
+    assert.match(result.stderr, /cannot be combined/);
 });
 
-test("skill add --dir installs into an explicit skills root", () => {
+test("skill install rejects unknown options", () => {
     const project = makeProject();
-    const result = run(["skill", "add", "--dir", "custom-skills"], project);
-    assert.equal(result.status, 0, result.stderr);
-    assert.ok(fs.existsSync(path.join(project, "custom-skills", "luming", "SKILL.md")));
-});
-
-test("skill add rejects unknown tools and prints the supported ids", () => {
-    const project = makeProject();
-    const result = run(["skill", "add", "--tool", "svelte"], project);
+    const result = run(["skill", "install", "--scope", "user"], project);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /Unknown tool: svelte/);
-    assert.match(result.stderr, /dsh, claude, opencode, agents/);
+    assert.match(result.stderr, /Unknown option for skill install: --scope/);
 });
 
-test("skill add --help documents the command", () => {
-    const result = run(["skill", "add", "--help"]);
-    assert.equal(result.status, 0);
-    assert.ok(result.stdout.includes("lum skill add"));
-    assert.ok(result.stdout.includes("dsh, claude, opencode, agents"));
+test("skill rejects unknown actions", () => {
+    const project = makeProject();
+    const result = run(["skill", "list"], project);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Unknown skill command: list/);
 });

@@ -13,7 +13,7 @@
 
 ## 项目概述
 
-**路明（Luming）** 是一种用于描述静态页面结构的文本 DSL 和配套 CLI 工具。它将 `.luming` 文本文件解析为结构模型，然后编译为单文件 HTML 预览，或一组组件文件（HTML、Vue 或 React）。
+**路明（Luming）** 是一种用于描述静态页面结构的文本 DSL 和配套 CLI 工具。它将 `.luming` 文本文件解析为结构模型，然后编译为单文件 HTML（视觉模式或纯净模式）。
 
 **重要提示**：本工具由 AI 生成且未经测试。不要在已有项目中使用它；只在新项目或实验性项目中试用。
 
@@ -33,12 +33,14 @@ npm test            # 自动先构建，然后运行 tests/*.test.js 全部测�
 CLI 用法（构建后）：
 
 ```bash
-node dist/cli.js preview <input.luming> [-o output.html]
-node dist/cli.js generate <input.luming> [-o outdir] [--framework html|vue|react] [--config path]
-node dist/cli.js skill add [--tool dsh|claude|opencode|agents] [--scope project|user] [--dir <skills-root>] [--force]
+node dist/cli.js preview <input.luming>
+node dist/cli.js g -i <input> [-o <output>] [--pure] [--html]
+node dist/cli.js skill install [--path <tool-root>] [--force]
+node dist/cli.js skill remove [--path <tool-root>] [--all]
 ```
 
 npm 包名为 `luming-say`，安装后命令名为 `lum`（`npx luming-say <cmd>` 等价）。
+命令行为固定：不探测环境、不按工具目录改变安装位置；输入默认 stdin、输出默认 stdout。
 
 用 `npm run typecheck` 验证改动；若行为发生变化，还需运行 `npm run build`。
 
@@ -46,27 +48,27 @@ npm 包名为 `luming-say`，安装后命令名为 `lum`（`npx luming-say <cmd>
 
 ```
 index.ts            # 顶层入口，re-export src/* 的内容
-cli.ts              # CLI 参数解析及 preview/generate/skill 子命令
+cli.ts              # CLI 参数解析及 preview/g/skill 子命令
 index.d.ts          # 类型声明
 src/
   types.ts          # 核心类型定义（AST、运行时、compile/generate 选项）
   style.ts          # 样式 token 解析（bg、rd、预设类、css 类、宽度）
   parser.ts         # 文本 -> ParsedDocument（AST）
   compile.ts        # AST -> RuntimeNode/RuntimeLayoutNode 根节点与场景
-  renderer.ts       # 编译结果 -> 预览 HTML
-  generator.ts      # 编译结果 -> 组件文件（html/vue/react）
-  skill.ts          # skill 安装（工具目录 registry/探测、SKILL.md 读写）
+  renderer.ts       # 编译结果 -> HTML 片段 / 完整文档（视觉模式、纯净模式）
+  generator.ts      # 库 API：组件文件生成（CLI 已不再暴露）
+  skill.ts          # skill 安装/移除（固定路径、SKILL.md 读写）
   index.ts          # re-export src 各模块
 docs/               # 文档：parse-rule.md（解析/合并/展开语义，定稿）、design-notes.md（裁决轨迹）、style.md
-examples/           # .luming 输入及各框架的生成产物
-skill/              # luming skill 权威副本（skill/SKILL.md），由 lum skill add 安装到工程/用户目录
+examples/           # .luming 输入及各框架的生成产物（历史样例）
+skill/              # luming skill 权威副本（skill/SKILL.md），由 lum skill install 安装
 changes.log         # 变动记录（[语法] / [工具] 两类，最新在上）
 scripts/            # playground 构建脚本与模板（生成单文件 playground.html）
 playground.html     # 单文件可交互预览页（浏览器直接打开；npm run playground 重新生成）
 ChagGPT-Luming_Lang_Design_Discuss.md # 本项目最初的需求、创意与头脑风暴讨论文档
 ```
 
-处理流水线：`parse` -> `compile` -> `renderPreviewHtml` 或 `generateFiles`。
+处理流水线：`parse` -> `compile` -> `renderPageHtml`（CLI）或 `generateFiles`（库 API）。
 每个阶段都是基于 `src/types.ts` 中类型的纯函数。
 
 ## 变动记录（changes.log）
@@ -109,8 +111,8 @@ ChagGPT-Luming_Lang_Design_Discuss.md # 本项目最初的需求、创意与头�
   以非零码退出）。
 - 测试布局：`tests/parser.test.js`（词法/文法/声明记录/诊断）、`tests/style.test.js`
   （样式 token）、`tests/compile.test.js`（语义与场景规则）、`tests/render.test.js`
-  （预览 HTML 与默认样式）、`tests/generator.test.js`（组件生成与名称转换）、
-  `tests/cli.test.js`（CLI 端到端）、`tests/skill.test.js`（skill 工具目录探测与安装）；
+  （预览 HTML 与默认样式）、`tests/generator.test.js`（库 API：组件生成与名称转换）、
+  `tests/cli.test.js`（CLI 端到端）、`tests/skill.test.js`（skill 安装/移除）；
   `tests/semantics-matrix.js` 是可独立运行的 16 项语义验收矩阵。测试运行在 `dist/`
   编译产物上（pretest 自动构建）。
 - **新语法、新行为、修 bug 必须同步补用例**：语义类进 `semantics-matrix.js`，
@@ -147,5 +149,5 @@ Tabs: label;
 Form: rd 4;
 ```
 
-运行 `node dist/cli.js preview examples/quickstart.luming -o examples/quickstart.preview.html`
+运行 `node dist/cli.js g -i examples/quickstart.luming --html -o examples/quickstart.preview.html`
 可重新生成预览。

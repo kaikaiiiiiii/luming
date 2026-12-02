@@ -9,6 +9,28 @@
 
 ---------------------------------------------------------------------
 
+## 2026-12-02
+
+* [工具] CLI 重新定义（固定行为，不随环境变化）：
+  * `lum g`（`lum generate` 等价）：`-i` 输入（省略读 stdin）、`-o` 输出（省略写 stdout），
+    不检查扩展名；`--pure` 纯净模式（只输出显式样式与布局必需 flex），默认视觉模式；
+    `--html` 包成完整单文件文档。取消 `--framework`，CLI 不再生成 Vue/React 组件。
+  * `lum preview`：固定行为、无可调参数——视觉模式编译为完整 HTML、写入临时文件、
+    调用系统默认浏览器打开并打印路径；输入可来自位置参数或 stdin。
+  * `lum skill install [--path <tool-root>] [--force]`：默认写入
+    `<项目根>/.agents/skills/luming/SKILL.md`，`--path .dsh` 写入
+    `<项目根>/.dsh/skills/luming/SKILL.md`；幂等，内容不同需 `--force`。
+  * `lum skill remove [--path <tool-root>] [--all]`：删除对应副本并清理空目录；
+    `--all` 遍历项目根一级子目录删除 `*/skills/luming/SKILL.md`。
+  * 新增 `lum --version` / `-V`；不再自动探测 AI 工具目录，也不区分工程级/用户级。
+* [工具] renderer 新增 `renderPageHtml`：视觉 / 纯净两种模式、片段 / 完整文档两种形态；
+  视觉模式保持 Fluent 2 默认观感，纯净模式不注入任何装饰。
+* [工具] 文档按新定义重写：README（中英）「使用」章节、CLI-GUIDE、AGENTS、
+  skill/SKILL.md、docs/parse-rule.md §6；`generator.ts` 保留为库 API 但不再由 CLI 暴露。
+* [工具] 测试同步：CLI 用例改为覆盖 stdin→stdout、`-i`/`-o`、`--pure`、`--html`、
+  诊断退出码、preview 临时文件与版本；skill 用例改为覆盖固定 `.agents` 路径、
+  `--path`、`--force`、`remove`/`--all`（80 项单测 + 16 项矩阵）。
+
 ## 2026-11-28
 
 * [工具] npm 发布就绪：包名定为 **`luming-say`**，安装后的命令名定为 **`lum`**（`bin`

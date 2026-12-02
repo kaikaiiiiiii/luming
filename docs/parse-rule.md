@@ -199,18 +199,22 @@ for stmt in structureStatements:
 
 ## 6. 输出层
 
-* **renderer.ts（预览模式）**：页面根渲染为一段嵌套 flex 树；默认视觉采用
-  **Microsoft Fluent 2** 设计语言——主体带层级配色边框（Fluent 2 共享调色板：
-  品牌蓝 `#0F6CBD`、紫、绿、橙、红、青，逐层轮换）、8px 中号圆角、分层阴影
-  （elevation 4）、Segoe UI 字体与次级文字色标签（`Terminus` 追加标记）；
-  `+` 水平组的子项默认 `flex: 1 1 0` **横向等分**（显式设置过 `width` / `flex`
-  的子项保留自己的设定）；显式样式覆盖全部默认值；诊断列于页面末尾。
-* **generator.ts（生成模式）**：凡出现在页面根中的主体各生成一个组件文件
+* **renderer.ts**：页面根渲染为一段嵌套 flex 树，支持两种模式。
+  * **视觉模式（默认）**：采用 **Microsoft Fluent 2** 设计语言——主体带层级配色边框
+    （Fluent 2 共享调色板：品牌蓝 `#0F6CBD`、紫、绿、橙、红、青，逐层轮换）、8px
+    中号圆角、分层阴影（elevation 4）、Segoe UI 字体与次级文字色标签（`Terminus`
+    追加标记）；`+` 水平组的子项默认 `flex: 1 1 0` **横向等分**（显式设置过
+    `width` / `flex` 的子项保留自己的设定）；显式样式覆盖全部默认值。
+  * **纯净模式（`--pure`）**：只输出作者显式声明的样式；不添加边框、颜色、阴影、
+    内边距与标签，仅补布局必需的 `display: flex` / `flex-direction`。
+  * **输出形态**：默认 `<div class="luming-page">` 片段；`--html` 包成完整单文件文档。
+* **generator.ts（库 API，CLI 不再暴露）**：凡出现在页面根中的主体各生成一个组件文件
   （html / vue / react），组件内容 = 该主体**最后一条声明**的内部结构 + 合并样式；
   与 HTML 保留标签同名的主体加 `My` 前缀（`GeneratorConfig.componentRename` 可显式
-  改名，优先级最高），文件名为 PascalCase。
-* **CLI（cli.ts）**：预览/生成把诊断逐条打印到 **stderr**（预览 HTML 内仍附诊断列表）；
-  仅 warning → 退出码 `0`；存在 error → 产物仍写出但退出码 `1`；参数/IO 错误 → `1`。
+  改名，优先级最高），文件名为 PascalCase。CLI 的 `lum g` **不生成**框架组件。
+* **CLI（cli.ts）**：`lum g` / `lum preview` 把诊断逐条打印到 **stderr**（preview 的
+  HTML 内仍附诊断列表）；仅 warning → 退出码 `0`；存在 error → 产物仍写出但退出码 `1`；
+  参数/IO 错误 → `1`。`lum g` 默认 stdin→stdout，`-i`/`-o` 可改为文件。
 
 ## 7. 验证用例矩阵
 

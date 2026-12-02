@@ -101,11 +101,11 @@ Form: rd 4;
     <div class="entity footer">&lt; Footer /&gt;</div>
 </div>
 
-或者进一步生成前端代码组件：
+路明 本身只把文档编译为 HTML；上面的结构也可以作为组件骨架的输入，由你的工程或 AI 映射为 Vue / React 组件（CLI 不再生成框架组件代码）：
 
 ```vue
 <script setup>
-// App.vue
+// App.vue — 由工程自行组合，不是 CLI 产物
 import Header from './components/Header.vue';
 import Sidebar from './components/Sidebar.vue';
 import Main from './components/Main.vue';
@@ -123,30 +123,11 @@ import Footer from './components/Footer.vue';
 </style>
 ```
 
-```vue
-<script setup>
-// Main.vue
-import Tabs from './Tabs.vue';
-import Content from './Content.vue';
-</script>
-
-<template>
-    <Tabs />
-    <Content />
-</template>
-
-<style scoped>
-</style>
-
-...
-```
-_注：`App.vue` 是「如何组合生成组件」的用法示意，并不是 `lum generate` 的产物；生成器目前为每个主体生成一个组件文件，不自动生成入口文件。_
-
-或者，让 AI 编辑器（agent）直接理解 路明：本项目维护一份 **luming skill**（写给 AI 编码代理的领域知识文件），并可通过 CLI 命令 `lum skill add` 把它安装到任意工程，使 agent 能够正确地编写、修改与调试 `.luming` 文件——详见下文[「集成路线」](#集成路线)。
+或者，让 AI 编辑器（agent）直接理解 路明：本项目维护一份 **luming skill**（写给 AI 编码代理的领域知识文件），并可通过 CLI 命令 `lum skill install` 把它安装到工程中，使 agent 能够正确地编写、修改与调试 `.luming` 文件——详见下文[「集成路线」](#集成路线)。
 
 在快速示例中，我们定义了一个包含 Header、Sidebar、Main 和 Footer 的页面结构。Main 内部包含 Tabs 和 Content，Content 又包含 Form 和 Preview。通过简洁的语法，我们可以清晰地表达页面的层级关系和布局方式。
 
-在结构之外，我们还可以为每个主体添加 CSS 样式修饰，例如 Main 的背景色、Tabs 的标签样式、Sidebar 的宽度以及 Form 的圆角。这些样式是独立于结构定义的，保持了页面层级的清晰，同时也提供了足够的灵活性来调整视觉效果。在预览模式中，Luming 会自动添加一些 CSS 使得效果更可视；生成模式则只输出你显式指定的样式与布局必需的属性，不继承预览默认样式。
+在结构之外，我们还可以为每个主体添加 CSS 样式修饰，例如 Main 的背景色、Tabs 的标签样式、Sidebar 的宽度以及 Form 的圆角。这些样式是独立于结构定义的，保持了页面层级的清晰，同时也提供了足够的灵活性来调整视觉效果。视觉模式会自动添加一些 CSS 让效果更可视；纯净模式（`--pure`）则只输出你显式指定的样式与布局必需的属性，不继承任何默认外观。
 
 路明 无法直接生成完整的设计稿或高保真原型，或生成完全适配当前工程项目的前端代码，路明 的目标是提供一种 **快速表达和迭代界面结构的工具**，帮助开发者快速预览原型，搭建可用的组件骨架，这在 Vibe Coding 生成 prototype 中尤其有用。
 
@@ -391,87 +372,73 @@ List [Item: bg #99f; Item Item]
 
 # 使用
 
-<span style='color: #ffb464; font-weight: bold;'>路明</span> 提供了命令行工具来将自身的文本描述编译为可视化预览或结构化的前端代码组件。为了满足不同场景，路明 的命令行工具提供**预览**、**组件生成**与 **skill 安装**三类命令:
+<span style='color: #ffb464; font-weight: bold;'>路明</span> 提供命令行工具 `lum`，把 `.luming` 文本编译为 HTML。设计上**命令行为固定**：同一命令、同一输入永远得到同一输出，不根据环境探测目录或改变格式；需要其它位置时由参数显式指定。
 
 命令行工具以 npm 包 **`luming-say`** 发布，安装后的命令名为 **`lum`**：
 
 ```bash
-npx luming-say preview page.luming        # 不安装直接运行
-npm install -g luming-say                 # 全局安装
-lum preview page.luming -o page.html      # 之后的用法
+npx luming-say g -i page.luming --html -o page.html   # 不安装直接运行
+npm install -g luming-say                             # 全局安装
+lum g -i page.luming --html -o page.html              # 之后的用法
 ```
 
 ## 命令参考
 
-命令名为 **`lum`**（npm 包 `luming-say`）；未安装时可用 `npx luming-say` 代替 `lum`。
-
 | 命令 | 用途 |
 | --- | --- |
-| `lum preview <input.luming> [-o output.html]` | 编译为单文件 HTML 预览 |
-| `lum generate <input.luming> [-o outdir] [-f html\|vue\|react] [-c config.json]` | 生成 HTML / Vue / React 组件文件 |
-| `lum skill add [--tool <id>] [--scope project\|user] [--dir <skills-root>] [--force]` | 把 luming skill 安装到工程/用户目录 |
-| `lum`、`lum --help`、`lum help` | 输出命令帮助 |
+| `lum preview <input.luming>` | 视觉模式编译为完整 HTML，写入临时文件并用系统默认浏览器打开 |
+| `lum g -i <input> [-o <output>] [--pure] [--html]` | 编译为 HTML；默认把片段写到 stdout |
+| `lum generate ...` | 与 `lum g` 完全相同（长写法） |
+| `lum skill install [--path <tool-root>] [--force]` | 安装 luming skill |
+| `lum skill remove [--path <tool-root>] [--all]` | 移除 luming skill |
+| `lum --version` / `lum -V` | 打印版本 |
+| `lum --help` / `lum -h` | 打印帮助 |
+
+### `lum g`
+
+把文档编译为 HTML。
+
+- `-i, --input <path>`：输入文件；省略时读 **stdin**。不检查扩展名，能读到文本就尝试解析。
+- `-o, --output <path>`：输出文件；省略时写 **stdout**。因此 `lum g` 可以直接作为管道过滤器嵌入其它程序（例如再包一层作为 Markdown 组件）。
+- `--pure`：纯净模式。默认是**视觉模式**。
+- `--html`：把片段包成完整 HTML 文档（`<!doctype html>`、`<head>`、`<body>`），可直接用浏览器打开；仍然是单文件、CSS 内联。
+- `--framework`：**已取消**。不再生成 Vue / React 组件代码。
+
+两种模式：
+
+- **视觉模式（默认）**：为每个主体补上路明的默认外观——层级色边框、8px 圆角、Fluent 分层阴影、Segoe UI 字体、主体标签，以及 `+` 水平组子项的等分宽度。显式写的样式覆盖这些默认值。适合快速查看版式、嵌入 Markdown 预览。
+- **纯净模式（`--pure`）**：只输出你明确写下的样式，不添加边框、颜色、阴影、内边距、标签等任何装饰；仅保留布局必需的 `display: flex` / `flex-direction`。适合接入自动化工具链，由外层项目决定最终外观。
+
+输出默认是一个 `<div class="luming-page">` 包裹的片段；诊断信息写入 **stderr**，不会混进 stdout 的 HTML。
 
 ### `lum preview`
 
-- 输入：一个 `.luming` 文件；一份文档就是一个页面。
-- 输出：单文件 HTML（内嵌 CSS，默认 Fluent 2 观感，诊断列于文末）。
-- `-o, --out`：输出路径，默认 `luming.preview.html`（相对当前目录）。
+固定行为，没有可调参数：以视觉模式编译为完整 HTML 文档 → 写入系统临时目录 → 用系统默认浏览器打开 → 在 stdout 打印临时文件路径。输入可来自位置参数或 stdin。
 
-### `lum generate`
+### `lum skill`
 
-- 输出：出现在页面根中的每个主体一个组件文件（文件名按 PascalCase；与 HTML 标签同名的
-  主体加 `My` 前缀）。
-- `-o, --out`：输出目录，默认 `generated/`。
-- `-f, --framework`：`html`（默认）| `vue` | `react`。
-- `-c, --config`：配置文件；默认读取当前目录的 `luming.config.json`。字段：
-  `componentRename`（`Record<string, string>`，显式改名，优先级最高）与
-  `reservedPrefix`（HTML 保留标签前缀，默认 `My`）。
-- **不生成入口文件**（如 `App.vue`）：需要自行创建入口并组合生成的组件。
+| 用法 | 目标 |
+| --- | --- |
+| `lum skill install` | `<项目根>/.agents/skills/luming/SKILL.md` |
+| `lum skill install --path .dsh` | `<项目根>/.dsh/skills/luming/SKILL.md` |
+| `lum skill remove` | 删除默认 `.agents` 副本 |
+| `lum skill remove --path .dsh` | 删除该工具根下的副本 |
+| `lum skill remove --all` | 删除项目根下所有一级子目录中的 `<dir>/skills/luming/SKILL.md` |
 
-### `lum skill add`
-
-把仓库内的 skill 权威副本安装到 AI 编码代理的约定位置；`--tool` 省略时自动探测
-`.dsh`/`.claude`/`.opencode`/`.agents`（工程级可多个、全部安装），未探测到工程级目录时
-回退 `.agents/skills`。完整路径表与幂等/`--force` 行为见下文「集成路线 - Skill 集成」。
+- **项目根**：最近一个包含 `.git` 的祖先目录；没有则用当前目录。
+- `install` 幂等：内容一致时输出 `Up to date`；内容不同时默认拒绝，需显式 `--force`。
+- `remove` 只删 `skills/luming/SKILL.md`，并清理删空的 `luming/`、`skills/` 目录；没有副本时输出 `Not installed`，退出码 `0`。
+- `--all` 只匹配 `<dir>/skills/luming/SKILL.md` 这一固定形态，不递归、不删除其它 skill 或普通文件。
+- 不探测 AI 工具、不区分工程级/用户级——安装位置只由 `--path` 决定。
 
 ### 帮助与错误
 
 - 无参数或 `--help`：输出帮助，退出码 `0`。
-- 未知命令、未知选项、多余参数、缺少选项值、输入文件不存在、配置文件非法：stderr 报错，退出码 `1`。
-- 诊断与退出码规则见下文「诊断与退出码」。
-
-## 预览模式：
-
-在预览模式下，路明 会尽可能生成单一的 html 文档，在一个文档内嵌入入所有的 html css js 内容，以便被其它工具或浏览器直接渲染。在这个模式下，路明 会自动为每个主体添加一些基础的样式，以确保它们在视觉上是可见的，并且能够清晰地展示它们之间的层级关系。这些基础样式包括：
-
-- **边框**：每个主体都有一个默认的边框，以便在预览中清晰地看到主体的边界。
-- **层次与边框颜色**：不同层级的主体会分配不同的边框颜色，以帮助区分它们之间的层级关系。
-- **内外边距**：主体会有一些默认的内外边距，以确保内容不会紧贴边框。
-- **横向等分**：`+` 水平组中的子项默认等分剩余宽度（`flex: 1 1 0`）；显式设置过
-  `width` 或 `flex` 的子项保留自己的设定。
-- **Fluent 2 观感**：默认视觉采用 Microsoft Fluent 2 设计语言——层级色取自 Fluent 2
-  共享调色板（品牌蓝、紫、绿、橙、红、青），主体使用 8px 圆角与 Fluent 分层阴影
-  （elevation 4），页面字体为 Segoe UI。显式指定的样式仍然优先于这些默认值。
-- **主体名称**：每个主体的名称会显示在主体内部，以便在预览中识别它们。
-
-当你显式地指定样式时，这些基础样式会被覆盖。例如，如果你为一个主体设置了 `border: none`，它将不再显示边框。或者如果你为一个主体设置了特定的背景色或边框颜色，这些样式将覆盖默认的样式。
-
-## 生成模式
-
-在生成模式下，路明 会为每个主体单独生成一个文件，并且只包含你显式指定的样式属性，和必要的布局属性。这意味着如果你没有为主体指定任何样式，生成的代码将不会包含任何样式属性。但布局必须的 CSS 属性（如 `display: flex`、`flex-direction` 等）会被自动添加，以确保主体的布局关系正确。
-
-通过参数控制，你可以选择生成 Vue、React 或 HTML 的组件代码。多个组件之间的关系会通过 import 语句或其他方式进行连接，以确保它们能够正确地组合成一个完整的界面。
-
-_要注意的是，用户可以使用 路明 写出复杂的界面结构，但由于 路明 生成模式会为每一个组件生成一个独立的文件，一个复杂结构可能会生成大量的文件，需要合理组织和管理。_
-
-## 生成时转换：
-
-由于 html 本身存在的限制， 路明 在编译生成组件文件时会对一些特殊的组件名称进行转换。例如，如果你定义了一个主体名称为 `Header`，在编译时它可能会被转换为 `MyHeader` 或其他名称，以避免与 HTML 中的 `<header>` 标签冲突。这些转换规则可以通过配置文件进行调整，以满足不同项目的需求。 路明 不会使用随机字符串来生成组件名称，而是会根据预定义的规则进行转换，以确保生成的组件名称具有一定的可读性和一致性。在复杂工程中， 路明 自动转换后的组件名称仍有可能会与现有的组件名称发生冲突，建议在这种情况下手动调整配置。
+- 未知命令、未知选项、多余参数、缺少选项值、输入文件不存在：stderr 报错，退出码 `1`。
 
 ## 诊断与退出码
 
-预览与生成都会把解析/编译产生的诊断逐条打印到**标准错误**（预览 HTML 内仍会附诊断列表）：
+`lum g` 与 `lum preview` 都会把解析/编译产生的诊断逐条打印到**标准错误**（`preview` 的 HTML 内仍会附诊断列表）：
 
 * 退出码 `0`：成功，或仅有 `warning` 级诊断；
 * 退出码 `1`：存在 `error` 级诊断（产物仍会写出，便于排查），或参数、输入文件等运行错误。
@@ -489,33 +456,26 @@ _要注意的是，用户可以使用 路明 写出复杂的界面结构，但�
 书写约定、调试指引），**权威副本是 [skill/SKILL.md](skill/SKILL.md)**，作为单一事实来源；
 语法或语义变动时必须同步更新它（见 [AGENTS.md](AGENTS.md)）。
 
-安装命令：
+安装位置**完全由参数决定**，不做工具探测，保证同一命令行为固定：
 
 ```bash
-lum skill add [--tool <id>] [--scope project|user] [--dir <skills-root>] [--force]
+lum skill install                       # <项目根>/.agents/skills/luming/SKILL.md
+lum skill install --path .dsh           # <项目根>/.dsh/skills/luming/SKILL.md
+lum skill install --path .claude        # <项目根>/.claude/skills/luming/SKILL.md
+lum skill remove                        # 删除默认 .agents 副本
+lum skill remove --path .dsh            # 删除该工具根下的副本
+lum skill remove --all                  # 删除所有一级子目录中的 */skills/luming/SKILL.md
 ```
 
-（npm 包名 `luming-say`；用 npx 一次性运行时写成 `npx luming-say skill add ...`。）
-
-* `--scope project`（默认）：安装到**当前工程**，随仓库提交、团队共享，优先级最高；
-* `--scope user`：安装到**本机用户级**目录，所有工程可见；
-* `--tool` 指定工具；省略时探测已存在的工具目录（工程级可探测到多个，则全部安装）；
-* `--dir` 直接指定技能根目录（其下创建 `luming/`），用于未内置支持的编辑器；
-* 幂等：目标 `luming/SKILL.md` 内容一致时跳过；内容不同且未加 `--force` 时报错退出；
-* 安装后 agent 在下次会话中发现该 skill，即可正确编写、修改与调试 `.luming` 文件。
-
-各工具的约定位置：
-
-| `--tool` | 工程级（`--scope project`） | 用户级（`--scope user`） |
-| --- | --- | --- |
-| `dsh` | `.dsh/skills/luming/SKILL.md` | `$DSH_HOME/skills/luming/SKILL.md`（默认 `~/.dsh/skills`） |
-| `claude` | `.claude/skills/luming/SKILL.md` | `~/.claude/skills/luming/SKILL.md` |
-| `opencode` | `.opencode/skills/luming/SKILL.md` | `~/.config/opencode/skills/luming/SKILL.md`（遵循 `XDG_CONFIG_HOME`） |
-| `agents` | `.agents/skills/luming/SKILL.md` | `~/.agents/skills/luming/SKILL.md` |
-
-`agents` 是跨工具约定目录（Agent Skills 标准；DSH、OpenCode 等直接支持）。工程内
-一个工具目录都探测不到时，`--scope project` 默认安装到 `.agents/skills`；`--scope user`
-探测不到任何用户级目录时需显式指定 `--tool`（或 `--dir`）。
+* **项目根**：最近一个包含 `.git` 的祖先目录；没有则用当前目录。
+* `--path <tool-root>` 写的是**工具根目录**（如 `.dsh`），命令在其下补 `skills/luming/SKILL.md`。
+* `install` 幂等：内容一致时输出 `Up to date`；内容不同时默认报错、不覆盖，需 `--force`。
+* `remove` 只删除 `skills/luming/SKILL.md`，并清理删空的 `luming/`、`skills/` 目录；
+  目录里还有其它文件时保留目录；没有副本时输出 `Not installed`，退出码 `0`。
+* `remove --all` 只匹配 `<dir>/skills/luming/SKILL.md` 这一固定形态，不递归、不删除其它
+  skill 或普通文件。匹配到该路径即视为 luming-say 的安装遗迹，由用户自行确认。
+* 不提供 `--scope user`：避免同一命令因用户环境不同而写到不同位置；需要用户级安装时，
+  在目标目录执行 `lum skill install`，或用 `--path` 指向绝对路径。
 
 > 项目最初的设想是「把 `.luming` 转为自然语言描述，交给 Chat AI 生成代码」。skill
 > 方案把语法与约定直接、完整地交给 agent，更合理也更高效，因此取代前者。
@@ -524,11 +484,14 @@ lum skill add [--tool <id>] [--scope project|user] [--dir <skills-root>] [--forc
 
 ![TODO](./img/todo.svg)
 
-<pre>
-&grave;&grave;&grave;luming<br>
-Header / Sidebar + Main [ Tabs / Content [Form / Preview]] / Footer<br>
-&grave;&grave;&grave;
-</pre>
+`lum g` 默认读 stdin、写 stdout，已经可以作为 Markdown 构建流程中的过滤器：
+
+```bash
+cat page.luming | lum g            # 视觉模式片段，可直接插入 Markdown 预览
+cat page.luming | lum g --pure     # 纯净模式片段，供外层决定外观
+```
+
+内置的 ` ```luming ` 围栏自动转译（由构建插件识别并调用 `lum g`）仍在规划中。
 
 ## 样式语法糖扩展
 
