@@ -188,9 +188,28 @@ const NAME_START_RE = /^[A-Za-z]$/;
 const NAME_CHAR_RE = /^[A-Za-z0-9_]$/;
 const BARE_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const LEADING_ANCHOR_RE = /^([A-Za-z][A-Za-z0-9_]*)\s*:\s*/;
+const HTML_SPECIAL_RE = /["<>&]/;
+/**
+ * Style values are serialized into an HTML `style` attribute by the renderer,
+ * where `"` `<` `>` `&` must become entities. The escaping is lossless (browsers
+ * decode entities before CSS parsing), but authors should be told when their
+ * value relies on such characters.
+ */
+function warnHtmlSpecialStyleValue(value, line, diagnostics) {
+    if (!HTML_SPECIAL_RE.test(value)) {
+        return;
+    }
+    diagnostics.push({
+        level: "warning",
+        line,
+        message: `样式值包含 HTML 特殊字符（" < > &），输出时会按 HTML 实体转义` +
+            `（浏览器渲染时还原，CSS 语义不变）: ${value}`,
+    });
+}
 class ExpressionParser {
     constructor(tokens) {
         this.index = 0;
+        this.depth = 0;
         this.tokens = tokens;
     }
     parseRoot(allowImplicitPlus = false) {
@@ -205,12 +224,21 @@ class ExpressionParser {
         return expr;
     }
     parseSlash(allowImplicitPlus) {
-        const nodes = [this.parsePlus(allowImplicitPlus)];
-        while (this.match("slash")) {
-            this.consume("slash");
-            nodes.push(this.parsePlus(allowImplicitPlus));
+        this.depth += 1;
+        if (this.depth > ExpressionParser.MAX_DEPTH) {
+            throw new Error(`Nesting too deep (max ${ExpressionParser.MAX_DEPTH})`);
         }
-        return collapseGroup("column", nodes);
+        try {
+            const nodes = [this.parsePlus(allowImplicitPlus)];
+            while (this.match("slash")) {
+                this.consume("slash");
+                nodes.push(this.parsePlus(allowImplicitPlus));
+            }
+            return collapseGroup("column", nodes);
+        }
+        finally {
+            this.depth -= 1;
+        }
     }
     parsePlus(allowImplicitPlus) {
         const nodes = [this.parsePostfix(allowImplicitPlus)];
@@ -289,8 +317,14 @@ class ExpressionParser {
         return this.index >= this.tokens.length;
     }
 }
+ExpressionParser.MAX_DEPTH = 1000;
 function ensureTemplate(templates, templateOrder, name, line) {
-    const existing = templates[name];
+    // Use an own-property check: `templates` is (or may be) a plain object whose
+    // prototype exposes members such as `constructor` / `toString`, and those are
+    // legal ASCII entity names per the specification.
+    const existing = Object.prototype.hasOwnProperty.call(templates, name)
+        ? templates[name]
+        : undefined;
     if (existing) {
         return existing;
     }
@@ -298,7 +332,7 @@ function ensureTemplate(templates, templateOrder, name, line) {
         name,
         firstDefinedLine: line,
         interiorDeclarations: [],
-        styles: {},
+        styles: Object.create(null),
     };
     templates[name] = created;
     templateOrder.push(name);
@@ -436,6 +470,7 @@ function resolveInlineStyles(tokens, lineNumber, diagnostics) {
         }
         for (const item of resolved) {
             pairs.push({ key: item.key, value: item.value });
+            warnHtmlSpecialStyleValue(item.value, lineNumber, diagnostics);
         }
     }
     return pairs;
@@ -582,7 +617,10 @@ function parseStructureLine(structurePart, lineNumber, templates, templateOrder,
     }
 }
 function parse(source) {
-    const templates = {};
+    // Null-prototype maps keep entity names that collide with `Object.prototype`
+    // members (`constructor`, `toString`, `valueOf`, ...) from resolving to
+    // inherited functions.
+    const templates = Object.create(null);
     const templateOrder = [];
     const diagnostics = [];
     const statements = [];
@@ -613,6 +651,7 @@ function parse(source) {
                 }
                 for (const item of resolved) {
                     template.styles[item.key] = item.value;
+                    warnHtmlSpecialStyleValue(item.value, lineNumber, diagnostics);
                 }
             }
             statements.push({
@@ -650,6 +689,62 @@ function parse(source) {
             });
         }
     }
+    // The bare-name heuristic that ends a style chunk cannot always tell sibling
+    // entities from style values (`Item: bg #99f Item Item`). Surface likely
+    // swallowed siblings instead of dropping them silently.
+    const knownNames = new Set(templateOrder);
+    const warnedSwallowed = new Set();
+    const reportSwallowedValue = (value, line) => {
+        const words = value.trim().split(/\s+/);
+        if (words.length < 2) {
+            return;
+        }
+        const swallowed = words
+            .slice(1)
+            .some((word) => BARE_NAME_RE.test(word) && knownNames.has(word));
+        if (!swallowed) {
+            return;
+        }
+        const key = `${line}\u0000${value}`;
+        if (warnedSwallowed.has(key)) {
+            return;
+        }
+        warnedSwallowed.add(key);
+        diagnostics.push({
+            level: "warning",
+            line,
+            message: `样式值疑似吞并了同级主体（缺少 ; 分隔）: ${value}`,
+        });
+    };
+    const walkInlineStyles = (expression, line) => {
+        if (expression.kind === "entity") {
+            for (const pair of expression.inlineStyles ?? []) {
+                reportSwallowedValue(pair.value, line);
+            }
+            return;
+        }
+        if (expression.kind === "container") {
+            for (const pair of expression.inlineStyles ?? []) {
+                reportSwallowedValue(pair.value, line);
+            }
+            walkInlineStyles(expression.content, line);
+            return;
+        }
+        for (const child of expression.children) {
+            walkInlineStyles(child, line);
+        }
+    };
+    for (const statement of statements) {
+        if (statement.kind === "style") {
+            for (const token of statement.tokens) {
+                for (const item of (0, style_1.resolveStyleToken)(token) ?? []) {
+                    reportSwallowedValue(item.value, statement.line);
+                }
+            }
+            continue;
+        }
+        walkInlineStyles(statement.expression, statement.line);
+    }
     return {
         source,
         statements,
@@ -667,6 +762,17 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.compile = compile;
 exports.parseAndCompile = parseAndCompile;
 const parser_1 = require("./parser");
+/**
+ * Safety valve against runaway expansion: `A [B B]` / `B [C C]` / ... doubles the
+ * number of runtime nodes with every level. Without a budget a few hundred bytes
+ * of legal input can exhaust the heap.
+ */
+const DEFAULT_MAX_NODES = 200000;
+function getTemplate(document, name) {
+    return Object.prototype.hasOwnProperty.call(document.templates, name)
+        ? document.templates[name]
+        : undefined;
+}
 /**
  * Content resolution for a container occurrence (position has written interior):
  * a declaration from a LATER line overrides the written interior (cross-line
@@ -687,7 +793,7 @@ function resolveBareContent(name, sceneLine, document) {
     if (later) {
         return later.content;
     }
-    const template = document.templates[name];
+    const template = getTemplate(document, name);
     if (!template) {
         return null;
     }
@@ -698,7 +804,7 @@ function resolveBareContent(name, sceneLine, document) {
     return null;
 }
 function lastDeclarationAfter(name, sceneLine, document) {
-    const template = document.templates[name];
+    const template = getTemplate(document, name);
     if (!template) {
         return null;
     }
@@ -715,69 +821,85 @@ function mergeStyles(template, inlineStyles) {
     }
     return styles;
 }
-function makeNode(name, inlineStyles, document, diagnostics, sequence) {
-    const id = `${name}_${sequence.value++}`;
-    const template = document.templates[name];
+function makeNode(name, inlineStyles, document, diagnostics) {
+    const template = getTemplate(document, name);
     if (!template) {
         diagnostics.push({
             level: "error",
             message: `Unknown template: ${name}`,
         });
-        return { id, templateName: name, content: null, styles: {}, terminated: false };
+        return { templateName: name, content: null, styles: {}, terminated: false };
     }
     return {
-        id,
         templateName: name,
         content: null,
         styles: mergeStyles(template, inlineStyles),
         terminated: false,
     };
 }
-function makeTerminus(name, document, sequence) {
+function makeTerminus(name, document) {
     return {
-        id: `${name}_${sequence.value++}`,
         templateName: name,
         content: null,
-        styles: { ...(document.templates[name]?.styles ?? {}) },
+        styles: { ...(getTemplate(document, name)?.styles ?? {}) },
         terminated: true,
     };
 }
-function expandExpr(expression, sceneLine, document, diagnostics, path, sequence) {
+function minimalLayoutNode(expression, document, diagnostics) {
+    if (expression.kind === "group") {
+        return { kind: "group", direction: expression.direction, children: [] };
+    }
+    return {
+        kind: "entity",
+        node: makeNode(expression.name, expression.inlineStyles, document, diagnostics),
+    };
+}
+function expandExpr(expression, sceneLine, document, diagnostics, path, budget) {
+    if (budget.exceeded) {
+        return minimalLayoutNode(expression, document, diagnostics);
+    }
+    budget.nodes += 1;
+    if (budget.nodes > budget.maxNodes) {
+        budget.exceeded = true;
+        if (!budget.reported) {
+            budget.reported = true;
+            diagnostics.push({
+                level: "error",
+                message: `Document expansion exceeded ${budget.maxNodes} nodes; ` +
+                    "expansion was truncated (possible runaway reference expansion)",
+            });
+        }
+        return minimalLayoutNode(expression, document, diagnostics);
+    }
     if (expression.kind === "group") {
         return {
             kind: "group",
             direction: expression.direction,
-            children: expression.children.map((child) => expandExpr(child, sceneLine, document, diagnostics, path, sequence)),
+            children: expression.children.map((child) => expandExpr(child, sceneLine, document, diagnostics, path, budget)),
         };
     }
     if (expression.kind === "container") {
-        const node = makeNode(expression.name, expression.inlineStyles, document, diagnostics, sequence);
+        const node = makeNode(expression.name, expression.inlineStyles, document, diagnostics);
         const content = resolveContainerContent(expression.name, expression.content, sceneLine, document);
         path.push(expression.name);
         node.content = content
-            ? expandExpr(content, sceneLine, document, diagnostics, path, sequence)
+            ? expandExpr(content, sceneLine, document, diagnostics, path, budget)
             : null;
         path.pop();
         return { kind: "entity", node };
     }
     // Bare occurrence: recursion truncation check before fetching a definition.
     if (path.includes(expression.name)) {
-        return { kind: "entity", node: makeTerminus(expression.name, document, sequence) };
+        return { kind: "entity", node: makeTerminus(expression.name, document) };
     }
-    const node = makeNode(expression.name, expression.inlineStyles, document, diagnostics, sequence);
+    const node = makeNode(expression.name, expression.inlineStyles, document, diagnostics);
     const content = resolveBareContent(expression.name, sceneLine, document);
     path.push(expression.name);
     node.content = content
-        ? expandExpr(content, sceneLine, document, diagnostics, path, sequence)
+        ? expandExpr(content, sceneLine, document, diagnostics, path, budget)
         : null;
     path.pop();
     return { kind: "entity", node };
-}
-function layoutToRootEntities(node) {
-    if (node.kind === "entity") {
-        return [node.node];
-    }
-    return node.children.flatMap((child) => layoutToRootEntities(child));
 }
 /**
  * Page composition (docs/parse-rule.md §4): process structure lines in document
@@ -786,31 +908,31 @@ function layoutToRootEntities(node) {
  * recent unit sharing a subject; a single-subject line for a placed entity is
  * declaration-only. The surviving units compose the single page root.
  */
-function selectScenes(statements) {
-    const scenes = [];
+function selectTopLevelUnits(statements) {
+    const units = [];
     const placed = new Set();
     for (const statement of statements) {
         const tops = statement.topLevelEntities;
         const allPlaced = tops.every((name) => placed.has(name));
         if (!allPlaced) {
-            scenes.push({ statement, tops });
+            units.push({ statement, tops });
         }
         else if (tops.length >= 2) {
             let replaced = false;
-            for (let i = scenes.length - 1; i >= 0; i -= 1) {
-                if (scenes[i].tops.some((name) => tops.includes(name))) {
-                    scenes[i] = { statement, tops };
+            for (let i = units.length - 1; i >= 0; i -= 1) {
+                if (units[i].tops.some((name) => tops.includes(name))) {
+                    units[i] = { statement, tops };
                     replaced = true;
                     break;
                 }
             }
             if (!replaced) {
-                scenes.push({ statement, tops });
+                units.push({ statement, tops });
             }
         }
         collectEntityNames(statement.expression, placed);
     }
-    return scenes;
+    return units;
 }
 function collectEntityNames(expression, out) {
     if (expression.kind === "entity") {
@@ -842,44 +964,43 @@ function compile(source, options = {}) {
     const document = (0, parser_1.parse)(source);
     const diagnostics = [...document.diagnostics];
     const mode = options.mode ?? "preview";
-    const sequence = { value: 1 };
+    const budget = {
+        nodes: 0,
+        maxNodes: DEFAULT_MAX_NODES,
+        exceeded: false,
+        reported: false,
+    };
     const compileResult = {
         mode,
         document,
-        roots: [],
-        scenes: [],
-        sceneLineNumbers: [],
+        page: null,
+        unitLineNumbers: [],
         diagnostics,
     };
     const structureStatements = document.statements.filter((statement) => statement.kind === "structure");
     if (structureStatements.length === 0) {
-        const requestedRoots = options.rootNames?.length
-            ? options.rootNames
-            : document.templateOrder.slice();
-        compileResult.roots = requestedRoots.map((name) => {
-            const node = makeNode(name, undefined, document, diagnostics, sequence);
+        const unitTrees = document.templateOrder.map((name) => {
+            const node = makeNode(name, undefined, document, diagnostics);
             const content = resolveBareContent(name, 0, document);
             node.content = content
-                ? expandExpr(content, 0, document, diagnostics, [name], sequence)
+                ? expandExpr(content, 0, document, diagnostics, [name], budget)
                 : null;
-            return node;
+            return { kind: "entity", node };
         });
-        const pageRoot = composePageRoot(compileResult.roots.map((root) => ({ kind: "entity", node: root })));
-        compileResult.scenes = pageRoot ? [pageRoot] : [];
-        compileResult.sceneLineNumbers = [];
+        compileResult.page = composePageRoot(unitTrees);
+        compileResult.unitLineNumbers = [];
         return compileResult;
     }
-    const units = selectScenes(structureStatements);
+    const units = selectTopLevelUnits(structureStatements);
     const expandedUnits = units.map((unit) => ({
-        tree: expandExpr(unit.statement.expression, unit.statement.line, document, diagnostics, [], sequence),
+        tree: expandExpr(unit.statement.expression, unit.statement.line, document, diagnostics, [], budget),
         line: unit.statement.line,
     }));
     // One .luming document is exactly one page (docs/parse-rule.md §4):
     // surviving top-level units compose the single page root in document order.
     const pageRoot = composePageRoot(expandedUnits.map((unit) => unit.tree));
-    compileResult.scenes = pageRoot ? [pageRoot] : [];
-    compileResult.sceneLineNumbers = expandedUnits.map((unit) => unit.line);
-    compileResult.roots = pageRoot ? layoutToRootEntities(pageRoot) : [];
+    compileResult.page = pageRoot;
+    compileResult.unitLineNumbers = expandedUnits.map((unit) => unit.line);
     return compileResult;
 }
 function parseAndCompile(source, options = {}) {
@@ -949,19 +1070,55 @@ function parseAndCompile(source, options = {}) {
     }
 
     function findStyleChunkEnd(source, start) {
+        // Mirror src/parser.ts scanStyleChunk: paired parentheses belong to the
+        // value (`rgba(...)`, `calc(...)`, `url(...)`), so structure characters
+        // inside them are value characters.
         var i = start;
+        var depth = 0;
         while (i < source.length) {
             var ch = source[i];
+            if (ch === "(") {
+                depth += 1;
+                i += 1;
+                continue;
+            }
+            if (ch === ")") {
+                if (depth === 0) break;
+                depth -= 1;
+                i += 1;
+                continue;
+            }
+            if (depth > 0) {
+                i += 1;
+                continue;
+            }
             if (STRUCTURE_CHARS.indexOf(ch) >= 0) break;
             if (ch === ";") {
                 var j = i + 1;
                 while (j < source.length && /\s/.test(source[j])) j += 1;
-                var k = j, seg = "";
-                while (k < source.length && STRUCTURE_CHARS.indexOf(source[k]) < 0 && source[k] !== ";") {
-                    seg += source[k];
-                    k += 1;
+                var segEnd = j;
+                var segDepth = 0;
+                while (segEnd < source.length) {
+                    var segmentChar = source[segEnd];
+                    if (segmentChar === "(") {
+                        segDepth += 1;
+                        segEnd += 1;
+                        continue;
+                    }
+                    if (segmentChar === ")") {
+                        if (segDepth === 0) break;
+                        segDepth -= 1;
+                        segEnd += 1;
+                        continue;
+                    }
+                    if (segDepth > 0) {
+                        segEnd += 1;
+                        continue;
+                    }
+                    if (STRUCTURE_CHARS.indexOf(segmentChar) >= 0 || segmentChar === ";") break;
+                    segEnd += 1;
                 }
-                var words = seg.trim().split(/\s+/).filter(Boolean);
+                var words = source.slice(j, segEnd).trim().split(/\s+/).filter(Boolean);
                 var allNames = words.length > 0 && words.every(function (w) { return BARE_NAME_RE.test(w); });
                 if (allNames) return i + 1;
             }
@@ -988,11 +1145,11 @@ function parseAndCompile(source, options = {}) {
         return resolved.map(function (item) { return item.key; });
     }
 
-    /* 逐行高亮上下文：场景行、每行容器声明（含 dead 标记）、样式行死属性 */
+    /* 逐行高亮上下文：顶层单元行、每行容器声明（含 dead 标记）、样式行死属性 */
     function buildContext(result) {
         var doc = result.document;
         var sceneLines = {};
-        result.sceneLineNumbers.forEach(function (line) { sceneLines[line] = true; });
+        result.unitLineNumbers.forEach(function (line) { sceneLines[line] = true; });
 
         var maxDeclLine = {};
         Object.keys(doc.templates).forEach(function (name) {
@@ -1244,17 +1401,17 @@ function parseAndCompile(source, options = {}) {
         renderDiagnostics(result.diagnostics);
         refreshHighlight(result);
         renderEl.innerHTML = "";
-        if (result.scenes.length === 0) {
+        if (!result.page) {
             var empty = document.createElement("p");
             empty.className = "empty";
             empty.innerHTML = "没有可渲染的内容：试着写一行结构，如 <code>A [ B / C ]</code>";
             renderEl.appendChild(empty);
             return;
         }
-        // 一份 .luming 文档就是一个页面：唯一根，不再区分场景
+        // 一份 .luming 文档就是一个页面：唯一页面根
         var page = document.createElement("section");
         page.className = "lm-page";
-        page.appendChild(renderLayout(result.scenes[0], 0, false));
+        page.appendChild(renderLayout(result.page, 0, false));
         renderEl.appendChild(page);
     }
 
