@@ -12,6 +12,29 @@ import {
     TemplateDefinition,
 } from "./types";
 
+interface ExpandBudget {
+    nodes: number;
+    maxNodes: number;
+    exceeded: boolean;
+    reported: boolean;
+}
+
+/**
+ * Safety valve against runaway expansion: `A [B B]` / `B [C C]` / ... doubles the
+ * number of runtime nodes with every level. Without a budget a few hundred bytes
+ * of legal input can exhaust the heap.
+ */
+const DEFAULT_MAX_NODES = 200_000;
+
+function getTemplate(
+    document: ParsedDocument,
+    name: string
+): TemplateDefinition | undefined {
+    return Object.prototype.hasOwnProperty.call(document.templates, name)
+        ? document.templates[name]
+        : undefined;
+}
+
 /**
  * Content resolution for a container occurrence (position has written interior):
  * a declaration from a LATER line overrides the written interior (cross-line
@@ -42,7 +65,7 @@ function resolveBareContent(
     if (later) {
         return later.content;
     }
-    const template = document.templates[name];
+    const template = getTemplate(document, name);
     if (!template) {
         return null;
     }
@@ -60,7 +83,7 @@ function lastDeclarationAfter(
     sceneLine: number,
     document: ParsedDocument
 ): { content: ExpressionNode } | null {
-    const template = document.templates[name];
+    const template = getTemplate(document, name);
     if (!template) {
         return null;
     }
@@ -88,20 +111,17 @@ function makeNode(
     name: string,
     inlineStyles: StylePair[] | undefined,
     document: ParsedDocument,
-    diagnostics: Diagnostic[],
-    sequence: { value: number }
+    diagnostics: Diagnostic[]
 ): RuntimeNode {
-    const id = `${name}_${sequence.value++}`;
-    const template = document.templates[name];
+    const template = getTemplate(document, name);
     if (!template) {
         diagnostics.push({
             level: "error",
             message: `Unknown template: ${name}`,
         });
-        return { id, templateName: name, content: null, styles: {}, terminated: false };
+        return { templateName: name, content: null, styles: {}, terminated: false };
     }
     return {
-        id,
         templateName: name,
         content: null,
         styles: mergeStyles(template, inlineStyles),
@@ -111,15 +131,27 @@ function makeNode(
 
 function makeTerminus(
     name: string,
-    document: ParsedDocument,
-    sequence: { value: number }
+    document: ParsedDocument
 ): RuntimeNode {
     return {
-        id: `${name}_${sequence.value++}`,
         templateName: name,
         content: null,
-        styles: { ...(document.templates[name]?.styles ?? {}) },
+        styles: { ...(getTemplate(document, name)?.styles ?? {}) },
         terminated: true,
+    };
+}
+
+function minimalLayoutNode(
+    expression: ExpressionNode,
+    document: ParsedDocument,
+    diagnostics: Diagnostic[]
+): RuntimeLayoutNode {
+    if (expression.kind === "group") {
+        return { kind: "group", direction: expression.direction, children: [] };
+    }
+    return {
+        kind: "entity",
+        node: makeNode(expression.name, expression.inlineStyles, document, diagnostics),
     };
 }
 
@@ -129,20 +161,37 @@ function expandExpr(
     document: ParsedDocument,
     diagnostics: Diagnostic[],
     path: string[],
-    sequence: { value: number }
+    budget: ExpandBudget
 ): RuntimeLayoutNode {
+    if (budget.exceeded) {
+        return minimalLayoutNode(expression, document, diagnostics);
+    }
+    budget.nodes += 1;
+    if (budget.nodes > budget.maxNodes) {
+        budget.exceeded = true;
+        if (!budget.reported) {
+            budget.reported = true;
+            diagnostics.push({
+                level: "error",
+                message:
+                    `Document expansion exceeded ${budget.maxNodes} nodes; ` +
+                    "expansion was truncated (possible runaway reference expansion)",
+            });
+        }
+        return minimalLayoutNode(expression, document, diagnostics);
+    }
     if (expression.kind === "group") {
         return {
             kind: "group",
             direction: expression.direction,
             children: expression.children.map((child) =>
-                expandExpr(child, sceneLine, document, diagnostics, path, sequence)
+                expandExpr(child, sceneLine, document, diagnostics, path, budget)
             ),
         };
     }
 
     if (expression.kind === "container") {
-        const node = makeNode(expression.name, expression.inlineStyles, document, diagnostics, sequence);
+        const node = makeNode(expression.name, expression.inlineStyles, document, diagnostics);
         const content = resolveContainerContent(
             expression.name,
             expression.content,
@@ -151,7 +200,7 @@ function expandExpr(
         );
         path.push(expression.name);
         node.content = content
-            ? expandExpr(content, sceneLine, document, diagnostics, path, sequence)
+            ? expandExpr(content, sceneLine, document, diagnostics, path, budget)
             : null;
         path.pop();
         return { kind: "entity", node };
@@ -159,26 +208,19 @@ function expandExpr(
 
     // Bare occurrence: recursion truncation check before fetching a definition.
     if (path.includes(expression.name)) {
-        return { kind: "entity", node: makeTerminus(expression.name, document, sequence) };
+        return { kind: "entity", node: makeTerminus(expression.name, document) };
     }
-    const node = makeNode(expression.name, expression.inlineStyles, document, diagnostics, sequence);
+    const node = makeNode(expression.name, expression.inlineStyles, document, diagnostics);
     const content = resolveBareContent(expression.name, sceneLine, document);
     path.push(expression.name);
     node.content = content
-        ? expandExpr(content, sceneLine, document, diagnostics, path, sequence)
+        ? expandExpr(content, sceneLine, document, diagnostics, path, budget)
         : null;
     path.pop();
     return { kind: "entity", node };
 }
 
-function layoutToRootEntities(node: RuntimeLayoutNode): RuntimeNode[] {
-    if (node.kind === "entity") {
-        return [node.node];
-    }
-    return node.children.flatMap((child) => layoutToRootEntities(child));
-}
-
-interface SceneEntry {
+interface TopLevelUnit {
     statement: StructureStatement;
     tops: string[];
 }
@@ -190,8 +232,8 @@ interface SceneEntry {
  * recent unit sharing a subject; a single-subject line for a placed entity is
  * declaration-only. The surviving units compose the single page root.
  */
-function selectScenes(statements: StructureStatement[]): SceneEntry[] {
-    const scenes: SceneEntry[] = [];
+function selectTopLevelUnits(statements: StructureStatement[]): TopLevelUnit[] {
+    const units: TopLevelUnit[] = [];
     const placed = new Set<string>();
 
     for (const statement of statements) {
@@ -199,25 +241,25 @@ function selectScenes(statements: StructureStatement[]): SceneEntry[] {
         const allPlaced = tops.every((name) => placed.has(name));
 
         if (!allPlaced) {
-            scenes.push({ statement, tops });
+            units.push({ statement, tops });
         } else if (tops.length >= 2) {
             let replaced = false;
-            for (let i = scenes.length - 1; i >= 0; i -= 1) {
-                if (scenes[i].tops.some((name) => tops.includes(name))) {
-                    scenes[i] = { statement, tops };
+            for (let i = units.length - 1; i >= 0; i -= 1) {
+                if (units[i].tops.some((name) => tops.includes(name))) {
+                    units[i] = { statement, tops };
                     replaced = true;
                     break;
                 }
             }
             if (!replaced) {
-                scenes.push({ statement, tops });
+                units.push({ statement, tops });
             }
         }
 
         collectEntityNames(statement.expression, placed);
     }
 
-    return scenes;
+    return units;
 }
 
 function collectEntityNames(expression: ExpressionNode, out: Set<string>): void {
@@ -255,14 +297,18 @@ export function compile(
     const document = parse(source);
     const diagnostics: Diagnostic[] = [...document.diagnostics];
     const mode = options.mode ?? "preview";
-    const sequence = { value: 1 };
+    const budget: ExpandBudget = {
+        nodes: 0,
+        maxNodes: DEFAULT_MAX_NODES,
+        exceeded: false,
+        reported: false,
+    };
 
     const compileResult: CompileResult = {
         mode,
         document,
-        roots: [],
-        scenes: [],
-        sceneLineNumbers: [],
+        page: null,
+        unitLineNumbers: [],
         diagnostics,
     };
 
@@ -271,26 +317,20 @@ export function compile(
     );
 
     if (structureStatements.length === 0) {
-        const requestedRoots = options.rootNames?.length
-            ? options.rootNames
-            : document.templateOrder.slice();
-        compileResult.roots = requestedRoots.map((name) => {
-            const node = makeNode(name, undefined, document, diagnostics, sequence);
+        const unitTrees = document.templateOrder.map((name) => {
+            const node = makeNode(name, undefined, document, diagnostics);
             const content = resolveBareContent(name, 0, document);
             node.content = content
-                ? expandExpr(content, 0, document, diagnostics, [name], sequence)
+                ? expandExpr(content, 0, document, diagnostics, [name], budget)
                 : null;
-            return node;
+            return { kind: "entity" as const, node };
         });
-        const pageRoot = composePageRoot(
-            compileResult.roots.map((root) => ({ kind: "entity", node: root }))
-        );
-        compileResult.scenes = pageRoot ? [pageRoot] : [];
-        compileResult.sceneLineNumbers = [];
+        compileResult.page = composePageRoot(unitTrees);
+        compileResult.unitLineNumbers = [];
         return compileResult;
     }
 
-    const units = selectScenes(structureStatements);
+    const units = selectTopLevelUnits(structureStatements);
     const expandedUnits = units.map((unit) => ({
         tree: expandExpr(
             unit.statement.expression,
@@ -298,7 +338,7 @@ export function compile(
             document,
             diagnostics,
             [],
-            sequence
+            budget
         ),
         line: unit.statement.line,
     }));
@@ -306,9 +346,8 @@ export function compile(
     // One .luming document is exactly one page (docs/parse-rule.md §4):
     // surviving top-level units compose the single page root in document order.
     const pageRoot = composePageRoot(expandedUnits.map((unit) => unit.tree));
-    compileResult.scenes = pageRoot ? [pageRoot] : [];
-    compileResult.sceneLineNumbers = expandedUnits.map((unit) => unit.line);
-    compileResult.roots = pageRoot ? layoutToRootEntities(pageRoot) : [];
+    compileResult.page = pageRoot;
+    compileResult.unitLineNumbers = expandedUnits.map((unit) => unit.line);
     return compileResult;
 }
 

@@ -89,9 +89,23 @@ function readInput(inputPath?: string): string {
 function reportDiagnostics(diagnostics: Diagnostic[]): boolean {
     for (const diagnostic of diagnostics) {
         const location = diagnostic.line !== undefined ? `line ${diagnostic.line}: ` : "";
-        process.stderr.write(`${location}[${diagnostic.level}] ${diagnostic.message}\n`);
+        process.stderr.write(
+            `${location}[${diagnostic.level}] ${sanitizeDiagnosticText(diagnostic.message)}\n`
+        );
     }
     return diagnostics.some((diagnostic) => diagnostic.level === "error");
+}
+
+/**
+ * Diagnostics can echo raw author input. Escape control characters so a
+ * document cannot drive terminal escape sequences (OSC 52 clipboard writes,
+ * title changes, ...) through stderr.
+ */
+function sanitizeDiagnosticText(text: string): string {
+    return text.replace(
+        /[\u0000-\u001f\u007f]/g,
+        (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`
+    );
 }
 
 interface GenerateOptions {
@@ -153,6 +167,15 @@ function runGenerate(args: string[]): void {
 
     if (options.output) {
         const outputPath = path.resolve(process.cwd(), options.output);
+        if (options.input) {
+            const inputPath = path.resolve(process.cwd(), options.input);
+            const samePath = process.platform === "win32"
+                ? inputPath.toLowerCase() === outputPath.toLowerCase()
+                : inputPath === outputPath;
+            if (samePath) {
+                throw new Error(`Output path must differ from input path: ${outputPath}`);
+            }
+        }
         fs.writeFileSync(outputPath, html, "utf8");
         process.stdout.write(`Written: ${outputPath}\n`);
     } else {
@@ -225,11 +248,11 @@ function runPreview(args: string[]): void {
         title: "Luming Preview",
     });
 
-    const outputPath = path.join(
-        os.tmpdir(),
-        `luming-preview-${process.pid}-${Date.now()}.html`
-    );
-    fs.writeFileSync(outputPath, html, "utf8");
+    // Private, unpredictable directory: the preview document embeds the source
+    // HTML, so a predictable name in a shared temp directory is avoidable.
+    const previewDir = fs.mkdtempSync(path.join(os.tmpdir(), "luming-preview-"));
+    const outputPath = path.join(previewDir, "preview.html");
+    fs.writeFileSync(outputPath, html, { encoding: "utf8", mode: 0o600 });
     openInBrowser(outputPath);
     process.stdout.write(`Preview opened: ${outputPath}\n`);
 
@@ -272,6 +295,7 @@ function runSkillInstall(args: string[]): void {
     const toolRoot = options.toolRoot
         ? path.resolve(projectRoot, options.toolRoot)
         : path.join(projectRoot, DEFAULT_TOOL_ROOT);
+    warnOutsideProjectRoot(projectRoot, toolRoot);
     const target = skillFilePath(toolRoot);
     const content = readCanonicalSkill();
     const existing = readInstalledSkill(toolRoot);
@@ -339,11 +363,24 @@ function runSkillRemove(args: string[]): void {
     const toolRoot = options.toolRoot
         ? path.resolve(projectRoot, options.toolRoot)
         : path.join(projectRoot, DEFAULT_TOOL_ROOT);
+    warnOutsideProjectRoot(projectRoot, toolRoot);
     const target = skillFilePath(toolRoot);
     if (removeSkill(toolRoot)) {
         process.stdout.write(`Removed: ${target}\n`);
     } else {
         process.stdout.write(`Not installed: ${target}\n`);
+    }
+}
+
+function isWithinProjectRoot(projectRoot: string, target: string): boolean {
+    const relative = path.relative(projectRoot, target);
+    return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+}
+
+/** `--path` is allowed to point anywhere, but escaping the project root is worth a warning. */
+function warnOutsideProjectRoot(projectRoot: string, toolRoot: string): void {
+    if (!isWithinProjectRoot(projectRoot, toolRoot)) {
+        process.stderr.write(`Warning: --path resolves outside the project root: ${toolRoot}\n`);
     }
 }
 

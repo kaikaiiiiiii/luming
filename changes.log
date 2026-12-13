@@ -9,6 +9,72 @@
 
 ---------------------------------------------------------------------
 
+## 2026-12-13
+
+* [工具] 评审后续修复（纯实现缺陷，不改语言语义）：
+  * 安全：样式值在写入 `style="..."` 前做 HTML 转义（视觉 / 纯净 / 完整文档一致），
+    避免 `bg x" onmouseover=...` 一类的属性逃逸；stderr 诊断把控制字符转义为 `\uXXXX`。
+  * 健壮性：主体名与 `Object.prototype` 成员同名（`constructor` / `toString` / `valueOf` /
+    `hasOwnProperty` 等）不再崩溃；展开增加 200000 节点预算，超限压 `error` 诊断并截断；
+    解析嵌套深度上限 1000，超限给 `error` 诊断而不是 `RangeError`。
+  * 渲染：`renderPreviewHtml` 改为 `renderPageHtml` 的薄包装（单一渲染实现，测试改测生产路径）；
+    `g` 的视觉模式恢复层级色与 `+` 组等分宽度；`--pure --html` 不再输出空 `<style>`。
+  * CLI：`-o` 与 `-i` 指向同一路径时拒绝覆盖源文件。
+  * 打包：`types` 指向 `dist/index.d.ts`，删除根 `index.d.ts`；消费方在 node16/bundler 下
+    类型检查通过。
+  * playground：模板的样式分界扫描与 parser 一致（成对括号属于值）。
+  * skill：`skill/SKILL.md` 的示例去掉非法 `#` 注释，新增"全部示例可编译"用例。
+  * 测试：88 项单测 + 17 项语义矩阵（脚本动态打印实际用例数）；补充转义、同名主体、
+    展开预算、嵌套深度、`-o` 同路径、控制字符用例。
+  * 文档：`docs/parse-rule.md` §1/§7 与 `docs/rule-explains.md` 的单页/矩阵口径；
+    `AGENTS.md` 矩阵计数与仓库结构。
+* [工具] 按 2026-12-13 评审决策同步规范与文档：
+  * README.zh-CN / README：主体分隔说明（顶层用空格分隔是语法错误）、裸引用对
+    同行重复声明取最后一条、输出层 HTML 转义说明、纯净模式布局必需 flex 与空
+    `<style>` 说明、展开/嵌套实现上限说明。
+  * `docs/parse-rule.md`：§4 同行重复声明取值、§5 转义与 warning、§6 输出层转义、
+    §8 吞并 warning。
+  * 删除 `AGENTS.md`「AI 生成且未经测试」免责声明；新增 `docs/known-gaps.md`
+    承接原 `ToCorrect.md` 的已知缺口。
+  * parser：含 HTML 特殊字符的样式值、疑似吞并同级主体的样式值给出 warning。
+  * preview：临时文件改为 `mkdtemp` 私有目录 + `0600` 写入（仍不自动清理）。
+* [工具] 移除已废弃的 Vue / React / HTML 组件生成能力（v0.1 定位：路明 只输出 HTML）：
+  * 删除 `src/generator.ts`、`tests/generator.test.js`、`examples/generated-*`，移除
+    `GenerateFramework` / `GeneratorConfig` / `GenerateOptions` / `GeneratedFile` 类型与
+    `CompileMode` 的 `"generate"`；`src/index.ts` 不再导出生成器。
+  * `package.json` 描述与 keywords 去掉 Vue/React；README（中英）、skill、CLI-GUIDE、
+    parse-rule、AGENTS 同步为“只输出 HTML”。
+  * 原 `ToCorrect.md` 缺口并入 `docs/known-gaps.md` 后删除该文件；生成器相关规范缺口
+    随能力移除而失效。
+* [工具] 评审后续：D6 `--path` 越界提示、本地一致性检查、文档同步：
+  * `skill install/remove --path` 解析到项目根之外时在 stderr 打印 warning（仍按给定
+    路径执行）；补 CLI 用例；README（中英）说明。
+  * 新增 `npm run verify`（`scripts/verify.js`，不依赖 GitHub Actions）：typecheck、
+    测试、矩阵用例数、playground 与示例可重生成、打包消费方 node16/bundler 类型检查、
+    包入口形态、docs 英文版齐全。
+  * README（中英）去掉“组件骨架”措辞，改为“页面结构参考”；`generate` 仅作为 `g` 的
+    别名保留，文档只写 `g`。
+  * `docs/known-gaps.md` / `.en.md` 同步（skill 边界决定、生成器移除、验证方式）；
+    删除记录中的 CLI-GUIDE 残留（该文件已删除）。
+* [工具] 评审后续（2026-12-13 决定）：
+  * 删除 `RuntimeNode.id` 及 compile 中的实例序号；运行时节点不再携带未消费的 id。
+  * `scripts/deploy-gh-pages.js` 的 git 调用由 `execSync` 字符串拼接改为
+    `execFileSync("git", [...])` 数组传参；npm 构建命令仍用固定字面量。
+  * skill symlink 行为保持跟随文件系统语义（不拦截）；deploy 的未跟踪文件检查保持
+    现状（只认已提交内容）；两项已记入 `docs/known-gaps.md`（中英同步）。
+* [工具] 单页模型收尾 + npm 包定位（2026-12-13 决定）：
+  * `CompileResult` 只保留 `page` 与 `unitLineNumbers`；删除 `scenes` / `roots` /
+    `sceneLineNumbers` 与 `CompileOptions.rootNames`；compile 内部改为
+    `selectTopLevelUnits` + `composePageRoot`；renderer、playground、测试、
+    `docs/parse-rule.md`、`docs/design-notes.md` 同步（一次输入 = 一个页面）。
+  * npm 包改为 **CLI-only**：移除 `main` / `types`，删除根 `index.ts` / `index.d.ts`；
+    README（中英）说明不提供编程 API；`npm run verify` 改为检查 `bin.lum`、无根入口。
+  * deploy 的 `worktree remove --force` 保持现状：临时工作树按设计随时可丢弃。
+* [工具] 删除 `CLI-GUIDE.md`，内容并入 `README.zh-CN.md` § 使用：
+  * 补充仓库内本地构建与 `examples/quickstart.luming` 试用命令、输入按 UTF-8 读取、
+    `remove --all` 匹配结果视为 luming-say 安装遗迹；`README.md` 同步。
+  * `AGENTS.md` 文档地图与 `docs/known-gaps.md` 移除该文件引用。
+
 ## 2026-12-02
 
 * [工具] CLI 重新定义（固定行为，不随环境变化）：

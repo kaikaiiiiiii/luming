@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="572" viewBox="0 0 560 572" role="img" aria-label="Quick start preview">
+  <defs>
+    <filter id="shadow-blue" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="2" dy="2" stdDeviation="2.5" flood-color="#0096ff" flood-opacity="0.45"/>
+    </filter>
+    <filter id="shadow-orange" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="2" dy="2" stdDeviation="2.5" flood-color="#ff9300" flood-opacity="0.45"/>
+    </filter>
+    <filter id="shadow-red" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="2" dy="2" stdDeviation="2.5" flood-color="#ff2600" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+
+  <rect width="560" height="572" fill="#ffffff"/>
+
+  <g font-family="'Helvetica Neue', Arial, sans-serif" text-anchor="middle">
+    <rect x="6" y="6" width="548" height="70" fill="#ffffff" stroke="#0096ff" filter="url(#shadow-blue)"/>
+    <text x="280" y="46" font-size="16" fill="#000">&lt; Header /&gt;</text>
+
+    <rect x="6" y="82" width="160" height="408" fill="#ffffff" stroke="#0096ff" filter="url(#shadow-blue)"/>
+    <text x="86" y="292" font-size="16" fill="#000">&lt; Sidebar /&gt;</text>
+
+    <rect x="172" y="82" width="382" height="408" fill="#ffffff" stroke="#ff9300" filter="url(#shadow-orange)"/>
+
+    <g stroke-width="1">
+      <rect x="178" y="88" width="69.2" height="40" rx="20" fill="#c0ffc0" stroke="#009051"/>
+      <rect x="253.2" y="88" width="69.2" height="40" rx="20" fill="#ffc0c0" stroke="#ff0002"/>
+      <rect x="328.4" y="88" width="69.2" height="40" rx="20" fill="#ffffc0" stroke="#ff9300"/>
+      <rect x="403.6" y="88" width="69.2" height="40" rx="20" fill="#c0ffff" stroke="#0096ff"/>
+      <rect x="478.8" y="88" width="69.2" height="40" rx="20" fill="#c0c0ff" stroke="#011893"/>
+    </g>
+
+    <rect x="178" y="134" width="370" height="324" fill="#ffffff" stroke="#ff2600" filter="url(#shadow-red)"/>
+
+    <rect x="184" y="140" width="358" height="120" rx="6" fill="#ffffff" stroke="#0096ff" filter="url(#shadow-blue)"/>
+    <text x="363" y="206" font-size="16" fill="#333">&lt; Form /&gt;</text>
+
+    <rect x="184" y="266" width="358" height="160" rx="6" fill="#ffffff" stroke="#0096ff" filter="url(#shadow-blue)"/>
+    <text x="363" y="352" font-size="16" fill="#333">&lt; Preview /&gt;</text>
+
+    <text x="542" y="446" font-size="16" fill="#ff2600" text-anchor="end">&lt; Content /&gt;</text>
+    <text x="548" y="478" font-size="16" fill="#ff9300" text-anchor="end">&lt; Main /&gt;</text>
+
+    <rect x="6" y="496" width="548" height="70" fill="#ffffff" stroke="#0096ff" filter="url(#shadow-blue)"/>
+    <text x="280" y="536" font-size="16" fill="#000">&lt; Footer /&gt;</text>
+  </g>
+</svg>

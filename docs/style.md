@@ -1,3 +1,4 @@
+[简体中文](./style.md) | [English](./style.en.md)
 
 ## Luming 预置的 css 缩写
 

@@ -4,6 +4,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { compile } = require("../dist/src/compile.js");
 
 const ROOT = path.join(__dirname, "..");
 const CLI = path.join(ROOT, "dist", "cli.js");
@@ -38,6 +39,16 @@ test("canonical skill file has valid frontmatter and cheat sheet", () => {
     assert.ok(SKILL_CONTENT.includes("## Cheat sheet"));
 });
 
+test("every luming code block in the canonical skill compiles without errors", () => {
+    const blocks = [...SKILL_CONTENT.matchAll(/```luming\n([\s\S]*?)```/g)].map((match) => match[1]);
+    assert.ok(blocks.length > 0, "expected at least one luming example");
+    for (const block of blocks) {
+        const result = compile(block);
+        const errors = result.diagnostics.filter((diagnostic) => diagnostic.level === "error");
+        assert.deepEqual(errors, [], `invalid luming example:\n${block}`);
+    }
+});
+
 test("skill install defaults to .agents/skills/luming/SKILL.md", () => {
     const project = makeProject();
     const result = run(["skill", "install"], project);
@@ -46,6 +57,19 @@ test("skill install defaults to .agents/skills/luming/SKILL.md", () => {
     assert.ok(fs.existsSync(target), "installed skill file missing");
     assert.equal(fs.readFileSync(target, "utf8"), SKILL_CONTENT);
     assert.ok(result.stdout.includes(target));
+});
+
+test("skill install warns when --path resolves outside the project root", () => {
+    const project = makeProject();
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "luming-outside-"));
+    try {
+        const result = run(["skill", "install", "--path", outside], project);
+        assert.equal(result.status, 0, result.stderr);
+        assert.match(result.stderr, /outside the project root/);
+        assert.ok(fs.existsSync(path.join(outside, "skills", "luming", "SKILL.md")));
+    } finally {
+        fs.rmSync(outside, { recursive: true, force: true });
+    }
 });
 
 test("skill install --path .dsh targets .dsh/skills/luming/SKILL.md", () => {

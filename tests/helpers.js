@@ -8,20 +8,25 @@ function shape(expr) {
     return "(" + expr.direction + " " + expr.children.map(shape).join(" ") + ")";
 }
 
-/** Compact textual dump of a scene list (entities carry ! when terminated). */
-function dumpScene(node, indent = "") {
+/** Compact textual dump of a layout tree (entities carry ! when terminated). */
+function dumpTree(node, indent = "") {
     if (node.kind === "entity") {
         const n = node.node;
         let line = indent + n.templateName + (n.terminated ? "!" : "");
-        if (n.content) line += "\n" + dumpScene(n.content, indent + "  ");
+        if (n.content) line += "\n" + dumpTree(n.content, indent + "  ");
         return line;
     }
     const dir = node.direction === "row" ? "(+)" : "(/)";
-    return indent + dir + "\n" + node.children.map((c) => dumpScene(c, indent + "  ")).join("\n");
+    return indent + dir + "\n" + node.children.map((c) => dumpTree(c, indent + "  ")).join("\n");
 }
 
-function scenesOf(source) {
-    return compile(source, { mode: "preview" }).scenes.map((s) => dumpScene(s));
+/** The single page root rendered as a 0/1-element list, convenient for assertions. */
+function pageTrees(result) {
+    return result.page ? [dumpTree(result.page)] : [];
 }
 
-module.exports = { shape, dumpScene, scenesOf, compile };
+function pageOf(source) {
+    return pageTrees(compile(source, { mode: "preview" }));
+}
+
+module.exports = { shape, dumpTree, pageTrees, pageOf, compile };

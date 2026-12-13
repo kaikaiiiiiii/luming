@@ -1,7 +1,9 @@
 // Acceptance matrix for the frozen Option-2 semantics (docs/parse-rule.md §7).
+// One document is exactly one page, so every case renders a single page root.
 const { compile } = require("../dist/src/compile.js");
 
 let failures = 0;
+let cases = 0;
 
 function serialize(node, indent = "") {
     if (node.kind === "entity") {
@@ -16,13 +18,14 @@ function serialize(node, indent = "") {
     return indent + `(${dir})\n` + node.children.map((c) => serialize(c, indent + "  ")).join("\n");
 }
 
-function case1(name, source, expectScenes, expectedTrees, expectWarnings) {
+function case1(name, source, expectPages, expectedTrees, expectWarnings) {
+    cases += 1;
     const result = compile(source, { mode: "preview" });
-    const trees = result.scenes.map((s) => serialize(s));
+    const trees = result.page ? [serialize(result.page)] : [];
     const warnings = result.diagnostics.filter((d) => d.level === "warning");
     const problems = [];
-    if (result.scenes.length !== expectScenes) {
-        problems.push(`scene count ${result.scenes.length} != ${expectScenes}`);
+    if (trees.length !== expectPages) {
+        problems.push(`page count ${trees.length} != ${expectPages}`);
     }
     for (const expected of expectedTrees) {
         if (!trees.some((t) => t === expected)) {
@@ -113,5 +116,5 @@ case1("redeclaration warning emitted", "A [ X ]\nA [ Y ]", 1, [
     "A\n  Y",
 ], 1);
 
-console.log(failures === 0 ? `\nALL ${16} CASES PASS` : `\n${failures} CASE(S) FAILED`);
+console.log(failures === 0 ? `\nALL ${cases} CASES PASS` : `\n${failures} CASE(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

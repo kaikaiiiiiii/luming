@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Deploy playground.html to the gh-pages branch as index.html, then push.
-// Policy (AGENTS.md「gh-pages 在线预览」): run after committing your changes —
+// Policy (AGENTS.md「改动、提交与部署」): run after committing your changes —
 // the working tree must be clean, and a rebuild must not produce diffs.
-const { execSync } = require("node:child_process");
+const { execFileSync, execSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -10,7 +10,7 @@ const root = path.join(__dirname, "..");
 const TMP = path.join(root, ".gh-pages-tmp");
 
 function git(args, options = {}) {
-    const result = execSync("git " + args, {
+    const result = execFileSync("git", args, {
         cwd: options.cwd || root,
         stdio: options.quiet ? "pipe" : "inherit",
     });
@@ -20,7 +20,7 @@ function git(args, options = {}) {
 /** Content-based clean check (ignores EOL phantom modifications). */
 function isDirty() {
     try {
-        git("diff --quiet HEAD", { quiet: true });
+        git(["diff", "--quiet", "HEAD"], { quiet: true });
         return false;
     } catch {
         return true;
@@ -34,7 +34,7 @@ function isDirty() {
  */
 function isDirtyAt(cwd) {
     try {
-        git("diff --quiet", { quiet: true, cwd });
+        git(["diff", "--quiet"], { quiet: true, cwd });
         return false;
     } catch {
         return true;
@@ -59,12 +59,12 @@ function main() {
         process.exit(1);
     }
 
-    const masterSha = git("rev-parse --short HEAD", { quiet: true });
-    git("worktree prune");
+    const masterSha = git(["rev-parse", "--short", "HEAD"], { quiet: true });
+    git(["worktree", "prune"]);
 
     let worktreeAdded = false;
     try {
-        git("worktree add " + JSON.stringify(TMP) + " gh-pages");
+        git(["worktree", "add", TMP, "gh-pages"]);
         worktreeAdded = true;
         // gh-pages 分支上的行尾属性：index.html 固定 LF（与主仓库的生成产物一致）
         const attrs = path.join(TMP, ".gitattributes");
@@ -77,15 +77,15 @@ function main() {
             console.log("gh-pages already up to date (master " + masterSha + ").");
             return;
         }
-        git("-C " + JSON.stringify(TMP) + " add index.html");
-        git("-C " + JSON.stringify(TMP) + " add .gitattributes");
-        git("-C " + JSON.stringify(TMP) + ' commit -m "deploy: playground @ master ' + masterSha + '"');
-        git("push origin gh-pages");
+        git(["-C", TMP, "add", "index.html"]);
+        git(["-C", TMP, "add", ".gitattributes"]);
+        git(["-C", TMP, "commit", "-m", "deploy: playground @ master " + masterSha]);
+        git(["push", "origin", "gh-pages"]);
         console.log("Deployed to gh-pages (playground @ master " + masterSha + ").");
     } finally {
         if (worktreeAdded) {
             try {
-                git("worktree remove --force " + JSON.stringify(TMP));
+                git(["worktree", "remove", "--force", TMP]);
             } catch (error) {
                 console.error("Warning: failed to remove worktree " + TMP + " — run `git worktree prune`.");
             }

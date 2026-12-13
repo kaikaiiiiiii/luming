@@ -1,7 +1,9 @@
 # Luming 解析器实现文档（v0.1 定稿）
 
+[简体中文](./parse-rule.md) | [English](./parse-rule.en.md)
+
 > 本文按**当前 TypeScript 实现**描述 路明 的解析与编译全过程，对应
-> `src/parser.ts`、`src/compile.ts`、`src/style.ts`、`src/renderer.ts`、`src/generator.ts`。
+> `src/parser.ts`、`src/compile.ts`、`src/style.ts`、`src/renderer.ts`。
 > 语法的规范表述见 `README.zh-CN.md`；语义裁决的推导轨迹见 `docs/design-notes.md`。
 > 改动实现时先同步本文与 README，再改代码。
 
@@ -14,10 +16,10 @@
 ParsedDocument { statements, templates, templateOrder, diagnostics }
   │ compile()                            src/compile.ts
   ▼
-CompileResult { scenes, roots, sceneLineNumbers, diagnostics }
-  │ renderPreviewHtml() / generateFiles()
+CompileResult { page, unitLineNumbers, diagnostics }
+  │ renderPageHtml() / renderPreviewHtml()
   ▼
-预览 HTML（单文件）/ 组件文件（html、vue、react）
+预览 HTML（单文件）
 ```
 
 核心类型（`src/types.ts`）：
@@ -42,7 +44,7 @@ interface StyleStatement    { kind: "style"; line: number; raw: string;
 ```
 
 两阶段模型：`parse` 产出**声明与合并后的模板表**；`compile` 选取**顶层单元**并把声明
-**展开**为实例树，合成**唯一的页面根**。渲染阶段（预览或代码生成）只消费实例树，
+**展开**为实例树，合成**唯一的页面根**。渲染阶段（视觉或纯净模式）只消费实例树，
 不再回头改声明。
 
 两条语义主规则（裁决记录见 design-notes）：
@@ -108,7 +110,7 @@ parsePrimary → 名称 | "(" parseSlash ")"
 全部行处理完后，凡 `interiorDeclarations.length ≥ 2` 的主体输出一条 warning：
 「X 的内部结构被声明 N 次（第 a、b 行），按行序后者生效；同行内的声明按书写位置各自呈现」。
 
-## 3. compile：顶层单元选取（selectScenes）
+## 3. compile：顶层单元选取（selectTopLevelUnits）
 
 structure 语句按文档序处理：
 
@@ -127,7 +129,7 @@ for stmt in structureStatements:
     placed ∪= stmt 树中的全部名称
 ```
 
-* `sceneLineNumbers` = 存活顶层单元的行号列表（供工具链做覆盖可视化，如 playground
+* `unitLineNumbers` = 存活顶层单元的行号列表（供工具链做覆盖可视化，如 playground
   的置灰）。
 * 整行替换不是差集合并：被替换行中多出的主体随之消失。
 * 纯样式文档（无结构行）：`templateOrder` 中每个主体作为根展开。
@@ -167,7 +169,8 @@ for stmt in structureStatements:
      生效、不再展开，`terminated: true`）；
   2. 取内容：行号 > unitLine 的最后声明 → 否则行号 **< unitLine** 的最后声明
      （**同行声明不入池**，如 `List [Item[Icon] Item Item]` 的后两个裸 Item 为空）→
-     否则空；
+     否则空；同一行内有多条 `X[...]` 声明时，取该行书写顺序的最后一条
+     （最内层 / 最靠后）声明；
   3. `path.push(X)` → 递归 → `path.pop()`。
 
 **终止性**：取定义展开只发生在"裸引用且 X 不在 path"时，每次取定义使该分支的 path
@@ -182,9 +185,12 @@ for stmt in structureStatements:
 | `tab` / `card` / `label` | 预置样式类，展开为具体 CSS 属性组（见 docs/style.md） |
 | 裸数字 `70` | `width: 70%` |
 | 裸百分比 `70%` | `width: 70%` |
-| `css属性 值` | 原样输出该属性对（如 `border 1px solid red`） |
+| `css属性 值` | 原样保存该属性对（如 `border 1px solid red`）；输出 HTML 时按 HTML 实体转义（见 §6） |
 
 无法解析的 token → warning 并丢弃。
+
+样式值包含 HTML 特殊字符（`"` `<` `>` `&`）时追加一条 warning（输出层转义提示；
+不影响产物，CSS 语义不变）。
 
 样式值中的**成对圆括号**整体属于值（括号内不按结构符切分），因此 `bg rgba(0, 0, 0, 0.5)`、
 `width calc(100% - 20px)`、`background url(https://…)` 均可直接书写；括号外的 `/` 等仍是
@@ -208,17 +214,18 @@ for stmt in structureStatements:
   * **纯净模式（`--pure`）**：只输出作者显式声明的样式；不添加边框、颜色、阴影、
     内边距与标签，仅补布局必需的 `display: flex` / `flex-direction`。
   * **输出形态**：默认 `<div class="luming-page">` 片段；`--html` 包成完整单文件文档。
-* **generator.ts（库 API，CLI 不再暴露）**：凡出现在页面根中的主体各生成一个组件文件
-  （html / vue / react），组件内容 = 该主体**最后一条声明**的内部结构 + 合并样式；
-  与 HTML 保留标签同名的主体加 `My` 前缀（`GeneratorConfig.componentRename` 可显式
-  改名，优先级最高），文件名为 PascalCase。CLI 的 `lum g` **不生成**框架组件。
+  * **HTML 转义**：样式值写入 `style="..."` 前统一转义 `"` `<` `>` `&`（HTML 实体
+    解码后 CSS 语义不变；固定生效，无关闭选项）。纯模式的完整文档不输出空
+    `<style>` 块；页面仍由 `luming-page` 包裹，承载多个顶层单元的 column 组保留
+    布局必需 flex。
 * **CLI（cli.ts）**：`lum g` / `lum preview` 把诊断逐条打印到 **stderr**（preview 的
   HTML 内仍附诊断列表）；仅 warning → 退出码 `0`；存在 error → 产物仍写出但退出码 `1`；
   参数/IO 错误 → `1`。`lum g` 默认 stdin→stdout，`-i`/`-o` 可改为文件。
 
 ## 7. 验证用例矩阵
 
-以下用例由 `tests/semantics-matrix.js` 自动化验证（`npm test` 的一部分，16 项全部通过）：
+以下用例由 `tests/semantics-matrix.js` 自动化验证（`npm test` 的一部分，当前 17 项全部通过；
+用例数由脚本按实际执行数动态打印）：
 
 | 用例 | 结果 |
 | --- | --- |
@@ -229,13 +236,16 @@ for stmt in structureStatements:
 | `list[item item item]` + `item[list]` | `list[item[list(终点)]×3]` |
 | `Page[Content]` + `Main[Content]` + `Content[Icon]` | 两个完整副本 |
 | `A / B` + `A + B` | 页面根为 `A + B`（整行替换） |
-| `A[B]` 行 + `A[C]` 行 | `A[C]`（跨行覆盖） |
+| 3 行修订 `header / main [up + down] / footer` | 后行 `main[good bad]` 生效 |
+| quickstart 单行 | 单行等价于三行 |
+| quickstart 三行 | 页面根与单行一致 |
 | `Row [Col[Titles] + Col[Body]]` | 两栏各异（同行并行） |
-| quickstart + `Main [Good Bad]` | Good Bad 胜（跨行覆盖侵入行内） |
 | `List [Item[Icon] Item Item]` | 仅第一项含 Icon（同行声明不入池） |
 | `List [Item: bg #99f; Item Item]` + `Item: bg #f99;` | 首项 #99f，其余 #f99 |
 | `A: bg #fda/Footer` | 主体级样式 + 结构 `A / Footer` |
-| quickstart 单行 ≡ 三行 | 等效（该文档无同主体多次声明） |
+| quickstart + `Main [Good Bad]` | Good Bad 胜（跨行覆盖侵入行内） |
+| `Row[...]` + `Col [Common]` | 后行独立声明胜出 |
+| `A [ X ]` + `A [ Y ]` | 重声明 warning，`A[Y]` 生效 |
 
 ## 8. 已知边缘
 
@@ -246,3 +256,5 @@ for stmt in structureStatements:
   报 warning（或引发结构行 error）。
 * **行内样式与兄弟主体的分界**依赖 §2.1 的裸名称启发式；样式值本身是裸名称序列时
   （罕见）应改写到独立样式行。
+* **启发式误吞同级主体**（如 `List [Item: bg #99f Item Item]` 漏写 `;`）无法被
+  完全判定；解析结束时会给出「疑似吞并同级主体」warning，但仍建议显式补 `;`。

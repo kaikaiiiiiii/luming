@@ -150,3 +150,29 @@ test("inline anchor style with siblings still splits at ; inside []", () => {
     ]);
     assert.equal(row.children[1].inlineStyles, undefined);
 });
+
+test("nesting beyond the parser depth limit yields a diagnostic, not a crash", () => {
+    const doc = parse("(".repeat(2000) + "A" + ")".repeat(2000));
+    assert.ok(
+        doc.diagnostics.some((d) => d.level === "error" && /Nesting too deep/.test(d.message)),
+        "expected a nesting-depth error diagnostic"
+    );
+});
+
+test("style values with HTML-special characters warn about output escaping", () => {
+    const doc = parse('A: font-family "Segoe UI";');
+    assert.equal(doc.templates.A.styles["font-family"], '"Segoe UI"');
+    const warnings = doc.diagnostics.filter((d) => d.level === "warning");
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0].message, /HTML 特殊字符/);
+});
+
+test("a style chunk that swallows sibling entities warns instead of staying silent", () => {
+    const doc = parse("List [Item: bg #99f Item Item]");
+    assert.ok(
+        doc.diagnostics.some((d) => d.level === "warning" && /吞并/.test(d.message)),
+        "expected a swallowed-sibling warning"
+    );
+    // The heuristic only warns; the (lossy) parse result itself is unchanged.
+    assert.deepEqual(structuresOf("List [Item: bg #99f Item Item]"), ["List[Item]"]);
+});

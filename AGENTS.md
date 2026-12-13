@@ -1,153 +1,87 @@
 # AGENTS.md
 
-面向在本仓库中工作的 AI 编码代理的指引。
+面向在本仓库中工作的 AI 编码代理的指引。这里只写「怎么在本仓库干活」；语言、CLI 与集成用法都在规范文档里，见下表。
 
 ## 核心准则
 
 **`README.zh-CN.md` 是本项目的规范源（canonical specification）。**
 
-- `README.zh-CN.md` 是唯一事实来源。`README.md`（英文版）是它的翻译；代码、`docs/`、`examples/` 以及其他所有内容都是 `README.zh-CN.md` 的**实现**。
-- 其他任何内容与 `README.zh-CN.md` 不一致时，一律以 `README.zh-CN.md` 为准：修改其他内容去符合规范，绝不为迁就实现而改写规范。
-- 只有 `README.zh-CN.md` **自身内部的冲突**（其不同章节之间相互矛盾的表述）才需要由用户仲裁；不要擅自做主。对这类冲突有疑问时，请询问用户。
-- 修改行为时，先同步 `README.zh-CN.md`，再更新 `README.md`（翻译版）和实现，使其保持一致。
+- 它是唯一事实来源：`README.md`（英文）是它的翻译，代码、`docs/`、`examples/`、`skill/` 是它的**实现**。
+- 其他内容与它冲突时，改其他内容去符合规范，绝不为迁就实现而改写规范。
+- 只有规范源**自身内部**的章节冲突才需要用户仲裁：先问用户，不要擅自决定。
+- 改行为时顺序固定：`README.zh-CN.md` → `README.md` → `docs/parse-rule.md` → `skill/SKILL.md` → 实现与测试。
 
-## 项目概述
+## 文档地图
 
-**路明（Luming）** 是一种用于描述静态页面结构的文本 DSL 和配套 CLI 工具。它将 `.luming` 文本文件解析为结构模型，然后编译为单文件 HTML（视觉模式或纯净模式）。
+| 路径 | 职责 |
+| --- | --- |
+| `README.zh-CN.md` | **规范源**：语法 v0.1、样式、高阶用法、CLI、集成路线、最佳实践 |
+| `README.md` | 上文的英文翻译，必须同步 |
+| `docs/parse-rule.md` | 解析 / 合并 / 展开 / 输出的实现级语义（v0.1 定稿） |
+| `docs/rule-explains.md` | 同行并行、跨行覆盖的扩展解释 |
+| `docs/style.md` | 样式缩写 `bg`/`rd` 与预置类 `tab`/`card`/`label` |
+| `docs/design-notes.md` | 设计裁决轨迹与已废弃方案（防止回潮） |
+| `docs/known-gaps.md` | 已知缺口与待决项 |
+| `skill/SKILL.md` | 写给 agent 的领域知识（速查、调试），`lum skill install` 安装的就是它 |
+| `changes.log` | 变动记录：`[语法]` / `[工具]` 两类，最新在上 |
+| `examples/` | `.luming` 输入与视觉模式预览产物 |
+| `scripts/build-playground.js` | 由模板 + `dist` 生成 `playground.html`（单文件可交互预览页） |
+| `ChatGPT-Luming_Lang_Design_Discuss.md` | 最初的需求与头脑风暴存档，历史资料、不维护 |
 
-**重要提示**：本工具由 AI 生成且未经测试。不要在已有项目中使用它；只在新项目或实验性项目中试用。
+`docs/` 下每份文档都有对应的 `*.en.md` 英文版：内容与中文版同步，以中文版为准。
+
+处理流水线（各阶段都是基于 `src/types.ts` 类型的纯函数）：
+
+```
+src/parser.ts  文本 -> AST -> src/compile.ts  AST -> 实例树 -> src/renderer.ts  HTML 片段 / 完整文档
+src/style.ts 样式 token；src/skill.ts skill 安装/移除；cli.ts 命令行；src/index.ts 为内部聚合
+```
+
+写或改 `.luming` 时查：`skill/SKILL.md`（速查）→ `README.zh-CN.md` § 语法 v0.1（规范）→ `docs/parse-rule.md`（实现语义）。
+
+**写作约定：**
+
+- **不要自行新建独立文档，新的内容按如下归类追加或到现有文档中。** 确有必要新增文档，需要明确征询用户。
+- 决策或修正结论必须回到旧结论所在的位置改写或删除；禁止只在新文档或新章节声明旧结论作废，禁止为记录新结论而新建文档。
+- 命令一律写**工程内可复现的形式**。
+- **事实按主题归位**：`AGENTS.md` 只放原则/文档地图；具体事实进对应专题文档。
+- 不允许将同一内容写在多处，发现已经写在多处的要删改。
+
 
 ## 常用命令
 
 ```bash
-npm run build       # 将 TypeScript 编译到 dist/（tsc -p tsconfig.json）
-npm run typecheck   # 仅类型检查，不产出文件（tsc --noEmit）
+npm run build       # tsc -p tsconfig.json -> dist/
+npm run typecheck   # tsc --noEmit
 npm run clean       # 删除 dist/
 npm run preview     # node dist/cli.js preview
 npm run generate    # node dist/cli.js generate
-npm run playground  # 由模板 + dist 模块重新生成单文件 playground.html
-npm run deploy      # 校验工作区干净 -> 重建 -> 将 playground.html 同步为 gh-pages 的 index.html 并推送
-npm test            # 自动先构建，然后运行 tests/*.test.js 全部测试与 tests/semantics-matrix.js（16 项语义验收矩阵）
+npm run playground  # 由模板 + dist 重新生成 playground.html
+npm run verify      # 本地一致性检查：typecheck、测试、矩阵计数、playground/示例可重生成、包入口、文档英文版
+npm run deploy      # 校验工作区干净 -> 重建 -> 同步 playground.html 到 gh-pages 并推送
+npm test            # 先构建，再跑 tests/*.test.js 全部测试与 tests/semantics-matrix.js（当前 17 项）
 ```
 
-CLI 用法（构建后）：
+CLI 用法、参数与退出码：见 `README.zh-CN.md` § 使用。
 
-```bash
-node dist/cli.js preview <input.luming>
-node dist/cli.js g -i <input> [-o <output>] [--pure] [--html]
-node dist/cli.js skill install [--path <tool-root>] [--force]
-node dist/cli.js skill remove [--path <tool-root>] [--all]
-```
+## 改动、提交与部署
 
-npm 包名为 `luming-say`，安装后命令名为 `lum`（`npx luming-say <cmd>` 等价）。
-命令行为固定：不探测环境、不按工具目录改变安装位置；输入默认 stdin、输出默认 stdout。
+- 每次语法或功能改动，在 `changes.log` **顶部**追加一条（注明日期，最新在上）：
+  `[语法]` 影响 `.luming` 的合法写法与语义；`[工具]` 编译器、CLI、playground、文档、部署等。
+- `[语法]` 变动先同步 `README.zh-CN.md` 与 `docs/parse-rule.md`，再同步 `README.md`、`skill/SKILL.md`、实现与用例。
+- 代码改动后必须运行 `npm test`（类型错误或用例失败都会以非零码退出）；只改类型可先 `npm run typecheck`。
+- 提交或部署前运行 `npm run verify`（本地执行，不依赖 GitHub Actions）；它会检查
+  playground/示例产物是否可重生成与包入口形态（CLI-only）。
+- `gh-pages` 分支就是站点，根目录只有一个 `index.html`（`playground.html` 的副本）：<https://kaikaiiiiiii.github.io/luming/>。
+- 语法更新或实质性改进后：`npm run build && npm test && npm run playground` → 在 `changes.log` 记录并提交 master（含重建产物）→ `npm run deploy`。
+  部署脚本要求工作区干净、重建无差异；报「rebuild changed files that are not committed」时先提交产物。
 
-用 `npm run typecheck` 验证改动；若行为发生变化，还需运行 `npm run build`。
+## 代码与测试约定
 
-## 仓库结构
-
-```
-index.ts            # 顶层入口，re-export src/* 的内容
-cli.ts              # CLI 参数解析及 preview/g/skill 子命令
-index.d.ts          # 类型声明
-src/
-  types.ts          # 核心类型定义（AST、运行时、compile/generate 选项）
-  style.ts          # 样式 token 解析（bg、rd、预设类、css 类、宽度）
-  parser.ts         # 文本 -> ParsedDocument（AST）
-  compile.ts        # AST -> RuntimeNode/RuntimeLayoutNode 根节点与场景
-  renderer.ts       # 编译结果 -> HTML 片段 / 完整文档（视觉模式、纯净模式）
-  generator.ts      # 库 API：组件文件生成（CLI 已不再暴露）
-  skill.ts          # skill 安装/移除（固定路径、SKILL.md 读写）
-  index.ts          # re-export src 各模块
-docs/               # 文档：parse-rule.md（解析/合并/展开语义，定稿）、design-notes.md（裁决轨迹）、style.md
-examples/           # .luming 输入及各框架的生成产物（历史样例）
-skill/              # luming skill 权威副本（skill/SKILL.md），由 lum skill install 安装
-changes.log         # 变动记录（[语法] / [工具] 两类，最新在上）
-scripts/            # playground 构建脚本与模板（生成单文件 playground.html）
-playground.html     # 单文件可交互预览页（浏览器直接打开；npm run playground 重新生成）
-ChagGPT-Luming_Lang_Design_Discuss.md # 本项目最初的需求、创意与头脑风暴讨论文档
-```
-
-处理流水线：`parse` -> `compile` -> `renderPageHtml`（CLI）或 `generateFiles`（库 API）。
-每个阶段都是基于 `src/types.ts` 中类型的纯函数。
-
-## 变动记录（changes.log）
-
-- 仓库根目录的 `changes.log` 记录每一项变动，分两类标记：
-  - `[语法]` — 语言/语法本身的变动或增删（影响 `.luming` 的合法写法与语义）；
-  - `[工具]` — 工具链功能变动（编译器、CLI、playground、文档、部署等）。
-- 每次提交涉及语法或功能变动时，在 `changes.log` **顶部**追加一条（最新在上，
-  注明日期），两类可以同条混合时分开写清楚。
-- `[语法]` 变动必须先同步 `README.zh-CN.md` 与 `docs/parse-rule.md`（规范源），
-  再同步 `README.md`、`skill/SKILL.md` 与实现，并运行 `npm test` 维护验收矩阵。
-
-## gh-pages 在线预览（部署约定）
-
-- `gh-pages` 分支 = GitHub Pages 站点，根目录仅一个 `index.html`（由 `playground.html`
-  复制而来）。访问地址：`https://kaikaiiiiiii.github.io/luming/`（Pages 源 = gh-pages
-  分支 / 根目录，需在仓库 Settings → Pages 中开启一次）。
-- **每次语法更新或实质性改进后必须同步部署**，流程：
-  1. `npm run build && npm test && npm run playground`；
-  2. 在 `changes.log` 顶部追加本次变动记录（见「变动记录」节），提交 master
-     （确保重建后的 `playground.html` 已入库）；
-  3. `npm run deploy` —— 脚本会校验工作区干净、重建 playground，并用 `git worktree`
-     在临时目录 `.gh-pages-tmp` 中把 `index.html` 提交到 gh-pages 分支后推送。
-- 部署脚本要求 master 工作区干净且重建无差异（保证线上与仓库严格一致）；
-  若脚本报"rebuild changed files that are not committed"，先提交重建产物再部署。
-
-## 代码约定
-
-- TypeScript，strict 模式，target ES2020，CommonJS 模块。
-- 缩进：4 个空格。双引号。分号。
-- 函数使用显式返回类型注解。
-- 导出的 API 统一通过 `src/index.ts` / `index.ts` 聚合。
-- 遵循现有 parser/compiler 的风格：单一职责的小工具函数，基于 `src/types.ts` 中的类型进行操作。
-- 诊断信息以 `Diagnostic[]` 形式收集在 `ParsedDocument` / `CompileResult` 上；编译器本体对可恢复的用户输入问题不要抛异常（CLI 会捕获抛出的错误并打印）。
-
-## 开发与测试
-
-- **改动代码后必须运行 `npm test`**（自动先 `npm run build`，再执行 `tests/*.test.js`
-  全部测试与 `tests/semantics-matrix.js` 语义验收矩阵；类型错误或任何用例失败都会
-  以非零码退出）。
-- 测试布局：`tests/parser.test.js`（词法/文法/声明记录/诊断）、`tests/style.test.js`
-  （样式 token）、`tests/compile.test.js`（语义与场景规则）、`tests/render.test.js`
-  （预览 HTML 与默认样式）、`tests/generator.test.js`（库 API：组件生成与名称转换）、
-  `tests/cli.test.js`（CLI 端到端）、`tests/skill.test.js`（skill 安装/移除）；
-  `tests/semantics-matrix.js` 是可独立运行的 16 项语义验收矩阵。测试运行在 `dist/`
-  编译产物上（pretest 自动构建）。
-- **新语法、新行为、修 bug 必须同步补用例**：语义类进 `semantics-matrix.js`，
-  单元/集成类进对应的 `*.test.js`；修 bug 时先写复现用例再修。
-
-## Luming DSL 速查表
-
-- `/` — 垂直堆叠（A 在 B 上方）。
-- `+` — 水平排列（A 在 B 左侧）。
-- `[]` — 包含（B 包含 A 和 C：`B [ A / C ]`）。
-- `()` — 分组 / 运算符优先级（如 `A + (B / C)`）。
-- 优先级：`[]` > `()` > `+` > `/`。
-- 样式：`Entity: bg #fda; 70;` — `:` 与 `;` 之间为样式内容，各属性用 `;` 分隔。行尾的 `;` 可省略。
-- 样式 token：`bg <color>`（背景色）、`rd <n>`（圆角，自动补 px 后缀）、`tab`/`card`/`label`（预设类）、裸数字或百分比（宽度 %）、或 `css属性 值`（如 `border 1px solid red`）。
-- 多行声明：同一主体可跨多行定义。**同行并行**（同行内的多次声明互不覆盖、按书写位置呈现）、**跨行覆盖**（后行声明覆盖前行，含行内书面结构；样式按属性合并）。
-- 同一行中的同名实体是各自独立的副本（如 `List [Item Item Item]`）。
-- 允许循环包含：裸引用取定义展开前检查祖先链，命中即成为"终止节点"（正常渲染、不再展开）。
-- `[]` 内在无歧义时可省略 `+`：`A[B C]` 等价于 `A [ B + C ]`。
-
-完整语法参考：`README.zh-CN.md`（§ 语法 v0.1、Styles、Advanced Usage）。
-解析/合并/展开语义（实现级，v0.1 定稿）：`docs/parse-rule.md`。
-样式预设：`docs/style.md`。
-
-## 示例
-
-`examples/quickstart.luming` 是权威的最小示例：
-
-```
-Header / Sidebar + Main [ Tabs / Content ] / Footer
-Content [Form / Preview]
-
-Main: bg #fda; 70;
-Tabs: label;
-Form: rd 4;
-```
-
-运行 `node dist/cli.js g -i examples/quickstart.luming --html -o examples/quickstart.preview.html`
-可重新生成预览。
+- TypeScript strict，target ES2020，CommonJS；4 空格缩进、双引号、分号、显式返回类型。
+- 源码经 `src/index.ts` 内部聚合；npm 包只暴露 CLI 入口（`bin`），不提供 `main`/`types`。
+- 沿用现有 parser/compiler 风格：单一职责的小工具函数，围绕 `src/types.ts` 的类型工作。
+- 诊断收集为 `Diagnostic[]`（挂在 `ParsedDocument` / `CompileResult` 上）；对可恢复的用户输入问题不要抛异常。
+- 测试布局：`parser`（词法/文法/声明/诊断）、`style`（样式 token）、`compile`（语义与页面根）、`render`（HTML 与默认样式）、`cli`（端到端）、`skill`（安装/移除）对应 `tests/*.test.js`；
+  `tests/semantics-matrix.js` 是可独立运行的语义验收矩阵（当前 17 项）。测试跑在 `dist/` 上（pretest 自动构建）。
+- 新语法、新行为、修 bug 必须补用例：语义类进 `semantics-matrix.js`，单元/集成类进对应 `*.test.js`；修 bug 先写复现用例。

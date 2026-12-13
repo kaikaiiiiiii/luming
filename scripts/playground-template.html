@@ -147,19 +147,55 @@
     }
 
     function findStyleChunkEnd(source, start) {
+        // Mirror src/parser.ts scanStyleChunk: paired parentheses belong to the
+        // value (`rgba(...)`, `calc(...)`, `url(...)`), so structure characters
+        // inside them are value characters.
         var i = start;
+        var depth = 0;
         while (i < source.length) {
             var ch = source[i];
+            if (ch === "(") {
+                depth += 1;
+                i += 1;
+                continue;
+            }
+            if (ch === ")") {
+                if (depth === 0) break;
+                depth -= 1;
+                i += 1;
+                continue;
+            }
+            if (depth > 0) {
+                i += 1;
+                continue;
+            }
             if (STRUCTURE_CHARS.indexOf(ch) >= 0) break;
             if (ch === ";") {
                 var j = i + 1;
                 while (j < source.length && /\s/.test(source[j])) j += 1;
-                var k = j, seg = "";
-                while (k < source.length && STRUCTURE_CHARS.indexOf(source[k]) < 0 && source[k] !== ";") {
-                    seg += source[k];
-                    k += 1;
+                var segEnd = j;
+                var segDepth = 0;
+                while (segEnd < source.length) {
+                    var segmentChar = source[segEnd];
+                    if (segmentChar === "(") {
+                        segDepth += 1;
+                        segEnd += 1;
+                        continue;
+                    }
+                    if (segmentChar === ")") {
+                        if (segDepth === 0) break;
+                        segDepth -= 1;
+                        segEnd += 1;
+                        continue;
+                    }
+                    if (segDepth > 0) {
+                        segEnd += 1;
+                        continue;
+                    }
+                    if (STRUCTURE_CHARS.indexOf(segmentChar) >= 0 || segmentChar === ";") break;
+                    segEnd += 1;
                 }
-                var words = seg.trim().split(/\s+/).filter(Boolean);
+                var words = source.slice(j, segEnd).trim().split(/\s+/).filter(Boolean);
                 var allNames = words.length > 0 && words.every(function (w) { return BARE_NAME_RE.test(w); });
                 if (allNames) return i + 1;
             }
@@ -186,11 +222,11 @@
         return resolved.map(function (item) { return item.key; });
     }
 
-    /* 逐行高亮上下文：场景行、每行容器声明（含 dead 标记）、样式行死属性 */
+    /* 逐行高亮上下文：顶层单元行、每行容器声明（含 dead 标记）、样式行死属性 */
     function buildContext(result) {
         var doc = result.document;
         var sceneLines = {};
-        result.sceneLineNumbers.forEach(function (line) { sceneLines[line] = true; });
+        result.unitLineNumbers.forEach(function (line) { sceneLines[line] = true; });
 
         var maxDeclLine = {};
         Object.keys(doc.templates).forEach(function (name) {
@@ -442,17 +478,17 @@
         renderDiagnostics(result.diagnostics);
         refreshHighlight(result);
         renderEl.innerHTML = "";
-        if (result.scenes.length === 0) {
+        if (!result.page) {
             var empty = document.createElement("p");
             empty.className = "empty";
             empty.innerHTML = "没有可渲染的内容：试着写一行结构，如 <code>A [ B / C ]</code>";
             renderEl.appendChild(empty);
             return;
         }
-        // 一份 .luming 文档就是一个页面：唯一根，不再区分场景
+        // 一份 .luming 文档就是一个页面：唯一页面根
         var page = document.createElement("section");
         page.className = "lm-page";
-        page.appendChild(renderLayout(result.scenes[0], 0, false));
+        page.appendChild(renderLayout(result.page, 0, false));
         renderEl.appendChild(page);
     }
 

@@ -22,7 +22,7 @@
 - 基于文本的 DSL，描述界面结构  
 - 支持 **组合**、**布局**、**覆盖式声明** 等特性
 - 分离结构与样式修饰，保持页面层级清晰  
-- 可与 AI 或自动化工具结合，映射为前端组件（Vue、React 等）  
+- 可与 AI 或自动化工具结合，辅助生成页面结构参考
 
 约束：
 
@@ -30,41 +30,6 @@
 * 不是 CSS 替代品
 * 不是前端框架
 * 不是动态模板语言
-
-<style>
-    /* 内联布局图共享样式（与 SVG 一致的观感） */
-    div.lm-fig { display: inline-flex; vertical-align: bottom; margin-right: 6px; font-family: "Helvetica Neue", Arial, sans-serif; font-size: 13px; }
-    .lm-col { display: flex; flex-direction: column; gap: 6px; }
-    .lm-row { display: flex; flex-direction: row; gap: 6px; }
-    .lm-cell { border: 1px solid; border-radius: 4px; display: flex; align-items: center; justify-content: center; text-align: center; color: #000; }
-    .lm-a { background: #b9f9ff; border-color: #45c3ce; box-shadow: 0 0 10px 2px rgba(69, 195, 206, 0.5); }
-    .lm-b { background: #fffdc6; border-color: #ffca65; box-shadow: 0 0 10px 2px rgba(255, 202, 101, 0.8); }
-    .lm-c { background: #80ff80; border-color: #00e500; box-shadow: 0 0 10px 2px rgba(0, 143, 0, 0.5); }
-    .lm-bd { box-sizing: border-box; border: 1px solid #ffca65; background: #fffdc6; border-radius: 6px; padding: 8px; box-shadow: 0 0 10px 2px rgba(255, 202, 101, 0.8); }
-    .lm-layout { margin: 10px 0; }
-    .lm-w36 { width: 36px; }
-    .lm-w80 { width: 80px; }
-    .lm-h36 { height: 36px; }
-    .lm-h80 { height: 80px; }
-    /* 快速开始预览图（与 SVG 一致的观感） */
-    .lm-qk { box-sizing: border-box; font-family: "Helvetica Neue", Arial, sans-serif; font-size: 16px; display: flex; flex-direction: column; gap: 6px; width: 560px; padding: 6px; background: white; }
-    .lm-qk .entity { border: 1px solid #999; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px 10px; background: white; }
-    .lm-qk .header, .lm-qk .footer { border-color: #0096ff; box-shadow: 2px 2px 6px rgba(0, 150, 255, 0.5); height: 70px; }
-    .lm-qk .mid { display: flex; gap: 6px; }
-    .lm-qk .sidebar { border-color: #0096ff; box-shadow: 2px 2px 6px rgba(0, 150, 255, 0.5); width: 160px; }
-    .lm-qk .main { border-color: #ff9300; box-shadow: 2px 2px 6px rgba(255, 147, 0, 0.5); color: #ff9300; flex: 1; flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; }
-    .lm-qk .tabs { display: flex; gap: 6px; }
-    .lm-qk .pill { flex: 1; height: 40px; border-radius: 20px; }
-    .lm-qk .t1 { background: #c0ffc0; border: 1px solid #009051; }
-    .lm-qk .t2 { background: #ffc0c0; border: 1px solid #ff0002; }
-    .lm-qk .t3 { background: #ffffc0; border: 1px solid #ff9300; }
-    .lm-qk .t4 { background: #c0ffff; border: 1px solid #0096ff; }
-    .lm-qk .t5 { background: #c0c0ff; border: 1px solid #011893; }
-    .lm-qk .content { border-color: #ff2600; box-shadow: 2px 2px 6px rgba(255, 38, 0, 0.8); color: #ff2600; flex: 1; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; }
-    .lm-qk .form { border-color: #0096ff; box-shadow: 2px 2px 6px rgba(0, 150, 255, 0.5); border-radius: 6px; height: 120px; color: #333; }
-    .lm-qk .preview { border-color: #0096ff; box-shadow: 2px 2px 6px rgba(0, 150, 255, 0.5); height: 160px; color: #333; }
-    .lm-qk .main-label, .lm-qk .content-label { text-align: right; }
-</style>
 
 ## 快速开始
 
@@ -78,50 +43,9 @@ Form: rd 4;
 ```
 以上文本可以被 路明 解析为一个可视化的界面预览：
 
-<div class="lm-qk">
-    <div class="entity header">&lt; Header /&gt;</div>
-    <div class="mid">
-        <div class="entity sidebar">&lt; Sidebar /&gt;</div>
-        <div class="entity main">
-            <div class="tabs">
-                <div class="pill t1"></div>
-                <div class="pill t2"></div>
-                <div class="pill t3"></div>
-                <div class="pill t4"></div>
-                <div class="pill t5"></div>
-            </div>
-            <div class="content">
-                <div class="entity form">&lt; Form /&gt;</div>
-                <div class="entity preview">&lt; Preview /&gt;</div>
-                <div class="content-label">&lt; Content /&gt;</div>
-            </div>
-            <div class="main-label">&lt; Main /&gt;</div>
-        </div>
-    </div>
-    <div class="entity footer">&lt; Footer /&gt;</div>
-</div>
+![快速开始预览](img/quickstart.svg)
 
-路明 本身只把文档编译为 HTML；上面的结构也可以作为组件骨架的输入，由你的工程或 AI 映射为 Vue / React 组件（CLI 不再生成框架组件代码）：
-
-```vue
-<script setup>
-// App.vue — 由工程自行组合，不是 CLI 产物
-import Header from './components/Header.vue';
-import Sidebar from './components/Sidebar.vue';
-import Main from './components/Main.vue';
-import Footer from './components/Footer.vue';
-</script>
-
-<template>
-    <Header />
-    <Sidebar />
-    <Main />
-    <Footer />
-</template>
-
-<style scoped>
-</style>
-```
+路明 本身只把文档编译为 HTML；它不生成 Vue / React 组件代码。如果需要在框架工程中复用同一结构，可以把编译后的 HTML 作为参考，由你的工程自行实现组件。
 
 或者，让 AI 编辑器（agent）直接理解 路明：本项目维护一份 **luming skill**（写给 AI 编码代理的领域知识文件），并可通过 CLI 命令 `lum skill install` 把它安装到工程中，使 agent 能够正确地编写、修改与调试 `.luming` 文件——详见下文[「集成路线」](#集成路线)。
 
@@ -129,7 +53,7 @@ import Footer from './components/Footer.vue';
 
 在结构之外，我们还可以为每个主体添加 CSS 样式修饰，例如 Main 的背景色、Tabs 的标签样式、Sidebar 的宽度以及 Form 的圆角。这些样式是独立于结构定义的，保持了页面层级的清晰，同时也提供了足够的灵活性来调整视觉效果。视觉模式会自动添加一些 CSS 让效果更可视；纯净模式（`--pure`）则只输出你显式指定的样式与布局必需的属性，不继承任何默认外观。
 
-路明 无法直接生成完整的设计稿或高保真原型，或生成完全适配当前工程项目的前端代码，路明 的目标是提供一种 **快速表达和迭代界面结构的工具**，帮助开发者快速预览原型，搭建可用的组件骨架，这在 Vibe Coding 生成 prototype 中尤其有用。
+路明 无法直接生成完整的设计稿或高保真原型，或生成完全适配当前工程项目的前端代码，路明 的目标是提供一种 **快速表达和迭代界面结构的工具**，帮助开发者快速预览原型、搭建可用的页面结构参考，这在 Vibe Coding 生成 prototype 中尤其有用。
 
 # 语法 v0.1
 
@@ -141,7 +65,7 @@ import Footer from './components/Footer.vue';
 
 ## 主体名称
 
-* 主体通过名称定义，主体名称必须以字母开头，可以包含字母、数字和下划线（仅支持 ASCII 拉丁字母，不支持中文等 Unicode 字符）。多个主体可以通过空格、换行或主体关系表达符分隔。例如：
+* 主体通过名称定义，主体名称必须以字母开头，可以包含字母、数字和下划线（仅支持 ASCII 拉丁字母，不支持中文等 Unicode 字符）。多个主体通过换行或主体关系表达符（`/`、`+`、`[]`）分隔；空格只在 `[]` 内部省略 `+` 时用于分隔同级主体，顶层用空格分隔多个主体属于语法错误。例如：
 
   ```
   Part1
@@ -189,15 +113,15 @@ import Footer from './components/Footer.vue';
 
 ## 布局关系表达式：
 
-<div class="lm-layout"><div class="lm-fig lm-col"><div class="lm-cell lm-a lm-w80 lm-h36">A</div><div class="lm-cell lm-b lm-w80 lm-h36">B</div></div> ：`A / B` 表示在同一层级，A 在上，B 在下。这是无排版的 HTML 文档中最常见的排列关系。</div>
+![A 在 B 上方](img/layout-vertical.svg)：`A / B` 表示在同一层级，A 在上，B 在下。这是无排版的 HTML 文档中最常见的排列关系。
 
-<div class="lm-layout"><div class="lm-fig lm-row"><div class="lm-cell lm-a lm-w36 lm-h80">A</div><div class="lm-cell lm-b lm-w36 lm-h80">B</div></div> ：`A + B` 表示 A 和 B 在同一层级，A 在左，B 在右。</div>
+![A 在 B 左侧](img/layout-horizontal.svg)：`A + B` 表示 A 和 B 在同一层级，A 在左，B 在右。
 
-<div class="lm-layout"><div class="lm-fig lm-bd lm-w80 lm-h80"><div class="lm-col" style="gap:8px;justify-content:center"><div class="lm-cell lm-a" style="box-sizing:border-box;width:64px;height:28px">A</div><div class="lm-cell lm-c" style="box-sizing:border-box;width:64px;height:28px">C</div></div></div> ：`B [ A / C ]` 表示 B 是 A、C 的容器。`[]` 表示包含关系。</div>
+![B 包含 A 和 C](img/layout-contain.svg)：`B [ A / C ]` 表示 B 是 A、C 的容器。`[]` 表示包含关系。
 
-<div class="lm-layout"><div class="lm-fig lm-col"><div class="lm-row"><div class="lm-cell lm-a lm-w36 lm-h36">A</div><div class="lm-cell lm-b lm-w36 lm-h36">B</div></div><div class="lm-cell lm-c lm-w80 lm-h36">C</div></div>：`A + B / C` 表示 A 左上， B 右上， C 在 A B 的下方，三者同一层级。</div>
+![A、B 在上，C 在下](img/layout-horizontal-vertical.svg)：`A + B / C` 表示 A 左上， B 右上， C 在 A B 的下方，三者同一层级。
 
-<div class="lm-layout"><div class="lm-fig lm-row"><div class="lm-cell lm-a lm-w36 lm-h80">A</div><div class="lm-col"><div class="lm-cell lm-b lm-w36 lm-h36">B</div><div class="lm-cell lm-c lm-w36 lm-h36">C</div></div></div>：`A + (B / C)` 表示 A 在左，B 在上，C 右下，三者同一层级。**`()`** 表示在同层内，强制优先级处理。也就是说 BC 先合起来，再与 A 进行左右排列关系的处理。</div>
+![A 在左，B 在 C 上方](img/layout-group.svg)：`A + (B / C)` 表示 A 在左，B 在上，C 右下，三者同一层级。**`()`** 表示在同层内，强制优先级处理。也就是说 BC 先合起来，再与 A 进行左右排列关系的处理。
 
 注： `()` 分组符是一个特殊的符号，在不同的布局方案中它有不同的实现方式。在 flex 或更早的 float 布局中，需要借助一个容器元素才能实现对应效果。这种情况下 `()` 等效于一个匿名的 `[]`，对于 Grid 布局来说，则不需要额外的容器元素，而是直接在同一层级内调整元素的排列方式。根据 路明 的设计哲学，`()` 在语义上被定义为『布局运算优先级』而非直接映射为匿名容器或层级关系。
 
@@ -224,6 +148,8 @@ import Footer from './components/Footer.vue';
 **`:` `;`** 之间的内容表示样式修饰，例如：`A: bg #fda; 70;` 表示主体 A 的背景色为 #fda，宽度为 70%。每个样式属性之间用分号分隔，样式修饰部分以冒号开头以分号结尾，样式属性可以是完整的 CSS 样式，或由 路明 预置提供的缩写或样式类。
 
 样式值中的**成对圆括号**属于值本身，例如 `bg rgba(0, 0, 0, 0.5)`、`width calc(100% - 20px)`、`background url(https://example.com/a.png)`：括号内的 `/`、`;`、`+` 等字符不会被解释为结构符号。括号外的 `+` `/` `[` `]` 仍会结束样式区（如 `A: bg #fda/Footer` 表示「A 的样式 + 结构 A / Footer」），未配对的 `)` 也仍会结束样式区（用于 `(A: bg #fda; / B) + C` 这类分组）。
+
+**输出层的 HTML 转义**：`lum` 把样式值写入 `style="..."` 前，会把 `"` `<` `>` `&` 转成 HTML 实体（`&quot;` `&lt;` `&gt;` `&amp;`）。浏览器解析属性时会先还原这些实体、再交给 CSS，所以渲染结果与 CSS 语义不变。该转义固定生效、没有关闭选项（`.luming` 不支持在样式值中嵌入原始 HTML）；样式值包含这些字符时会得到 `warning` 级提示，不影响产物。
 
 路明 的设计目标是快速表达和迭代界面结构，并非用于替代专业设计工具或负责生成高保真设计稿。它主要关注于布局和层级关系，而不是细节的视觉设计。尽管如此，路明 支持直接使用 CSS 样式，也提供了一些常用 CSS 的缩写简写，甚至直接提供了若干预定义的 CSS 类以节约时间，具体列表可以[参考文档](./docs/style.md)。
 
@@ -276,11 +202,14 @@ List [Item: bg #99f; Item Item]
   ```
   的最终效果是 A 和 B 在同一层级，A 在左，B 在右。
 
-  ```
-  A [ B C ]
-  A [ D E ]
-  ```
+   ```
+   A [ B C ]
+   A [ D E ]
+   ```
   的最终效果是 A 包含 D 和 E，而 B 和 C 不再是 A 的内容。
+
+  同一行内对同一主体写下多次 `X[...]` 时，声明按书写顺序记录；当某个**裸引用**
+  需要回退到该行的定义时，取该行**最后一个**（书写顺序最靠后、即最内层）声明。
 
 * 复用副本。
 
@@ -330,9 +259,9 @@ List [Item: bg #99f; Item Item]
 
 **副本生成**：在解析完成后，渲染器把整份文档合成为**唯一的页面根**——一份 `.luming` 就是一个页面。顶层布局单元按文档序确定：一条结构行中只要存在尚未被更早的行放置过的顶层主体，该行就贡献一个顶层单元；顶层主体全部已放置的多主体关系行会**整行替换**它所修订的单元（如 `A / B` 后写 `A + B`）；已放置主体的单主体行只作为声明记录。多个互不相交的顶层单元按文档序**纵向排列**进同一个页面（语言没有"场景切换"语法，输出也不划分场景）。没有写下内部结构的裸引用从主体的声明中取回退定义；祖先链上重复出现的主体被截断为终止节点。
 
-**代码组合**：在生成代码的过程中，生成器会根据输入参数，在生成主体副本组合时，额外附加对应模式的相关代码。
+**输出**：渲染器把实例树渲染为单文件 HTML——视觉模式附加默认观感，纯净模式只输出显式样式与布局必需属性。
 
-因此，路明 副本属性并不是逐行渲染时实时产生、再被后续行修改的。路明 会先把所有行全部读入、完成合并，再一次性展开全部场景。合并阶段的规则是：**同一行内的多次书写互不覆盖、各按书写位置呈现；跨行对同一主体的再描述按行序后者胜**；样式按属性合并（同名属性后者覆盖前者），行内样式锚点绑定实例位置并优先于主体级样式。
+因此，路明 副本属性并不是逐行渲染时实时产生、再被后续行修改的。路明 会先把所有行全部读入、完成合并，再一次性展开全部顶层单元。合并阶段的规则是：**同一行内的多次书写互不覆盖、各按书写位置呈现；跨行对同一主体的再描述按行序后者胜**；样式按属性合并（同名属性后者覆盖前者），行内样式锚点绑定实例位置并优先于主体级样式。
 
 ## 规则宽容
 
@@ -376,11 +305,25 @@ List [Item: bg #99f; Item Item]
 
 命令行工具以 npm 包 **`luming-say`** 发布，安装后的命令名为 **`lum`**：
 
+本包只提供命令行入口（`bin`），不提供 `main` / `types`，也不承诺编程 API：其它程序应通过
+调用 `lum` 命令（或管道）使用它，而不是 `import` / `require`。
+
 ```bash
 npx luming-say g -i page.luming --html -o page.html   # 不安装直接运行
 npm install -g luming-say                             # 全局安装
 lum g -i page.luming --html -o page.html              # 之后的用法
 ```
+
+在本仓库内本地构建并试用：
+
+```bash
+npm install
+npm run build
+node dist/cli.js g -i examples/quickstart.luming --html -o quickstart.html
+node dist/cli.js preview examples/quickstart.luming
+```
+
+`examples/` 下提供 `.luming` 源码与视觉模式预览产物。
 
 ## 命令参考
 
@@ -398,18 +341,18 @@ lum g -i page.luming --html -o page.html              # 之后的用法
 
 把文档编译为 HTML。
 
-- `-i, --input <path>`：输入文件；省略时读 **stdin**。不检查扩展名，能读到文本就尝试解析。
-- `-o, --output <path>`：输出文件；省略时写 **stdout**。因此 `lum g` 可以直接作为管道过滤器嵌入其它程序（例如再包一层作为 Markdown 组件）。
+- `-i, --input <path>`：输入文件；省略时读 **stdin**。不检查扩展名，能按 UTF-8 读到文本就尝试解析。
+- `-o, --output <path>`：输出文件；省略时写 **stdout**。因此 `lum g` 可以直接作为管道过滤器嵌入其它程序（例如再包一层作为 Markdown 组件）。`-o` 解析后不能与 `-i` 指向同一文件，否则拒绝执行，避免覆盖源文件。
 - `--pure`：纯净模式。默认是**视觉模式**。
 - `--html`：把片段包成完整 HTML 文档（`<!doctype html>`、`<head>`、`<body>`），可直接用浏览器打开；仍然是单文件、CSS 内联。
-- `--framework`：**已取消**。不再生成 Vue / React 组件代码。
+- `--framework`：**已移除**。路明 只输出 HTML，不生成 Vue / React 组件代码。
 
 两种模式：
 
 - **视觉模式（默认）**：为每个主体补上路明的默认外观——层级色边框、8px 圆角、Fluent 分层阴影、Segoe UI 字体、主体标签，以及 `+` 水平组子项的等分宽度。显式写的样式覆盖这些默认值。适合快速查看版式、嵌入 Markdown 预览。
-- **纯净模式（`--pure`）**：只输出你明确写下的样式，不添加边框、颜色、阴影、内边距、标签等任何装饰；仅保留布局必需的 `display: flex` / `flex-direction`。适合接入自动化工具链，由外层项目决定最终外观。
+- **纯净模式（`--pure`）**：只输出你明确写下的样式，不添加边框、颜色、阴影、内边距、标签等任何装饰；仅保留布局必需的 `display: flex` / `flex-direction`。完整文档形态下不会输出空的 `<style>` 块；页面仍以 `<div class="luming-page">` 包裹（见下），承载多个顶层单元的纵向组会保留其布局必需的 flex 属性。适合接入自动化工具链，由外层项目决定最终外观。
 
-输出默认是一个 `<div class="luming-page">` 包裹的片段；诊断信息写入 **stderr**，不会混进 stdout 的 HTML。
+输出默认是一个 `<div class="luming-page">` 包裹的片段（CSS 全部内联）；诊断信息写入 **stderr**，不会混进 stdout 的 HTML。
 
 ### `lum preview`
 
@@ -428,7 +371,7 @@ lum g -i page.luming --html -o page.html              # 之后的用法
 - **项目根**：最近一个包含 `.git` 的祖先目录；没有则用当前目录。
 - `install` 幂等：内容一致时输出 `Up to date`；内容不同时默认拒绝，需显式 `--force`。
 - `remove` 只删 `skills/luming/SKILL.md`，并清理删空的 `luming/`、`skills/` 目录；没有副本时输出 `Not installed`，退出码 `0`。
-- `--all` 只匹配 `<dir>/skills/luming/SKILL.md` 这一固定形态，不递归、不删除其它 skill 或普通文件。
+- `--all` 只匹配 `<dir>/skills/luming/SKILL.md` 这一固定形态，不递归、不删除其它 skill 或普通文件；匹配到的都视为 luming-say 的安装遗迹。
 - 不探测 AI 工具、不区分工程级/用户级——安装位置只由 `--path` 决定。
 
 ### 帮助与错误
@@ -445,6 +388,10 @@ lum g -i page.luming --html -o page.html              # 之后的用法
 
 无法解析的结构行按 `error` 处理（该行被跳过），无法识别的样式 token 按 `warning` 处理
 （该 token 被丢弃），脚本可据此判断输出是否完整。
+
+展开与嵌套深度设有实现上限（当前：展开 200000 个节点、嵌套 1000 层）。超限时产生
+`error` 诊断并截断展开 / 跳过该行，而不是耗尽内存或崩溃；上限数值属于实现细节，
+可能随版本调整。
 
 # 集成路线
 
@@ -469,6 +416,7 @@ lum skill remove --all                  # 删除所有一级子目录中的 */sk
 
 * **项目根**：最近一个包含 `.git` 的祖先目录；没有则用当前目录。
 * `--path <tool-root>` 写的是**工具根目录**（如 `.dsh`），命令在其下补 `skills/luming/SKILL.md`。
+  目标越出项目根（绝对路径或 `..`）时会在 stderr 打印提示，但路径仍按给定值使用。
 * `install` 幂等：内容一致时输出 `Up to date`；内容不同时默认报错、不覆盖，需 `--force`。
 * `remove` 只删除 `skills/luming/SKILL.md`，并清理删空的 `luming/`、`skills/` 目录；
   目录里还有其它文件时保留目录；没有副本时输出 `Not installed`，退出码 `0`。
@@ -509,6 +457,10 @@ cat page.luming | lum g --pure     # 纯净模式片段，供外层决定外观
 样式集合，一处定义、处处引用，用于统一配色与观感。设计目标是在不引入选择器和作用域
 复杂度的前提下，支持「换一套 Theme 即换整体观感」。
 
+
+# 参与开发
+
+本仓库的构建、测试、目录结构、变动记录与 gh-pages 部署流程，以及代码约定，见 [AGENTS.md](AGENTS.md)。
 
 # 关于
 

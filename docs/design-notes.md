@@ -1,5 +1,7 @@
 # 路明（Luming）设计定稿摘要
 
+[简体中文](./design-notes.md) | [English](./design-notes.en.md)
+
 > 本文是对 `ChatGPT-Luming_Lang_Design_Discuss.md`（16,588 行设计讨论存档）的**最终落地思路**摘要。
 > 该存档中大量后设计推翻前设计，本文只记录讨论结束时**仍然成立**的结论；被推翻的中间方案
 > 收录在文末「已废弃设计清单」中，防止回潮。引用格式 `(L####)` 指存档行号。
@@ -273,8 +275,9 @@
    - **2026-11-02 补充裁决（用户）**：一份文档就是一个页面，输出**恰好一个页面根**，
      不得出现"场景"划分——语言没有场景切换/结束语法，多场景是实现层泄漏到界面的
      伪概念。存活顶层单元按文档序纵向合成唯一根；编译器 `composePageRoot` 落地，
-     playground 移除场景标注。`CompileResult.scenes` 保留为数组但恒为单元素
-     （内部命名未改，语义见 parse-rule §3.1）。
+     playground 移除场景标注。2026-12-13 进一步清理：删除 `scenes` / `roots` 字段，
+     `CompileResult` 只保留 `page` 与 `unitLineNumbers`（一次输入 = 一个页面；语义见
+     parse-rule §3.1）。
 
    用例矩阵（P 草案下全部通过）：
 

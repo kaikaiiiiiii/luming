@@ -90,10 +90,14 @@ test("preview writes a document and prints its path", () => {
     assert.ok(match, result.stdout);
     const output = match[1].trim();
     assert.ok(fs.existsSync(output));
+    assert.ok(
+        path.basename(path.dirname(output)).startsWith("luming-preview-"),
+        "preview must live in a private unpredictable directory"
+    );
     const html = fs.readFileSync(output, "utf8");
     assert.ok(html.startsWith("<!doctype html>"));
     assert.ok(html.includes('<div class="luming-page">'));
-    fs.unlinkSync(output);
+    fs.rmSync(path.dirname(output), { recursive: true, force: true });
 });
 
 test("preview accepts piped stdin", () => {
@@ -101,7 +105,7 @@ test("preview accepts piped stdin", () => {
     assert.equal(result.status, 0, result.stderr);
     const match = /Preview opened: (.+\.html)/.exec(result.stdout);
     assert.ok(match, result.stdout);
-    fs.unlinkSync(match[1].trim());
+    fs.rmSync(path.dirname(match[1].trim()), { recursive: true, force: true });
 });
 
 test("preview rejects options", () => {
@@ -129,4 +133,30 @@ test("unknown commands fail", () => {
     const result = run(["frobnicate"]);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /Unknown command: frobnicate/);
+});
+
+test("g refuses to overwrite its input file via -o", () => {
+    const dir = tmpdir("luming-same-path-");
+    const input = path.join(dir, "page.luming");
+    fs.writeFileSync(input, INPUT, "utf8");
+
+    const result = run(["g", "-i", input, "-o", input]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Output path must differ from input path/);
+    assert.equal(fs.readFileSync(input, "utf8"), INPUT);
+});
+
+test("g --pure --html emits no empty style block", () => {
+    const result = run(["g", "--pure", "--html"], { input: "A / B" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.startsWith("<!doctype html>"));
+    assert.ok(!result.stdout.includes("<style>"));
+});
+
+test("diagnostics escape terminal control characters", () => {
+    const result = run(["g"], { input: "A: foo\u001b\u0007bar" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stderr.includes("\\u001b"));
+    assert.ok(result.stderr.includes("\\u0007"));
+    assert.ok(!result.stderr.includes("\u001b"));
 });

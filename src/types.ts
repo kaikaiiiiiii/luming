@@ -1,4 +1,4 @@
-export type CompileMode = "preview" | "generate";
+export type CompileMode = "preview";
 
 export type DiagnosticLevel = "warning" | "error";
 
@@ -85,7 +85,6 @@ export interface ParsedDocument {
 }
 
 export interface RuntimeNode {
-    id: string;
     templateName: string;
     content: RuntimeLayoutNode | null;
     styles: Record<string, string>;
@@ -107,35 +106,14 @@ export type RuntimeLayoutNode = RuntimeLayoutGroup | RuntimeLayoutEntity;
 
 export interface CompileOptions {
     mode?: CompileMode;
-    rootNames?: string[];
 }
 
 export interface CompileResult {
     mode: CompileMode;
     document: ParsedDocument;
-    roots: RuntimeNode[];
-    scenes: RuntimeLayoutNode[];
-    /** Source line numbers of the rendered scenes (for override-aware tooling). */
-    sceneLineNumbers: number[];
+    /** The single page root (null for an empty document). */
+    page: RuntimeLayoutNode | null;
+    /** Source line numbers of the top-level units that compose the page. */
+    unitLineNumbers: number[];
     diagnostics: Diagnostic[];
-}
-
-export type GenerateFramework = "html" | "vue" | "react";
-
-/** Generation-time name transformation config (README「使用 - 生成时转换」). */
-export interface GeneratorConfig {
-    /** Explicit per-entity renames, e.g. { "Header": "SiteHeader" }. Takes priority. */
-    componentRename?: Record<string, string>;
-    /** Prefix applied to reserved HTML tag names (default "My", e.g. Header -> MyHeader). */
-    reservedPrefix?: string;
-}
-
-export interface GenerateOptions {
-    framework: GenerateFramework;
-    outDir: string;
-}
-
-export interface GeneratedFile {
-    filePath: string;
-    content: string;
 }

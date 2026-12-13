@@ -20,7 +20,13 @@ function styleRecordToInline(styles: Record<string, string>): string {
     if (entries.length === 0) {
         return "";
     }
-    return entries.map(([key, value]) => `${key}: ${value};`).join(" ");
+    // Style values come straight from author input (including `css属性 值`),
+    // so they must be escaped before being placed in an HTML attribute:
+    // a `"` would otherwise close `style="..."` and allow attribute/element
+    // injection. HTML entity decoding restores the exact CSS value.
+    return entries
+        .map(([key, value]) => `${escapeHtml(key)}: ${escapeHtml(value)};`)
+        .join(" ");
 }
 
 function escapeHtml(value: string): string {
@@ -69,33 +75,17 @@ function renderLayoutNode(node: RuntimeLayoutNode, level: number, flexChild = fa
     return `<div class="luming-group" style="display:flex; flex-direction:${direction}; align-items:stretch; gap:6px;">${children}</div>`;
 }
 
+/**
+ * Legacy preview entry point kept for API compatibility. It is a thin wrapper
+ * around renderPageHtml (the single renderer used by the CLI) so that there is
+ * exactly one page-rendering implementation to test and maintain.
+ */
 export function renderPreviewHtml(result: CompileResult): string {
-    const scenes = result.scenes
-        .map((scene, index) => `<section class="luming-scene" data-scene="${index + 1}">${renderLayoutNode(scene, 0)}</section>`)
-        .join("\n");
-
-    const diagnostics = renderDiagnosticItems(result.diagnostics);
-
-    return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Luming Preview</title>
-    <style>
-      body { font-family: "Segoe UI", "Segoe UI Web (West European)", -apple-system, BlinkMacSystemFont, sans-serif; margin: 16px; background: #fafafa; color: #242424; }
-      .luming-label { font-size: 12px; color: #616161; margin-bottom: 6px; font-weight: 600; }
-      .luming-scene { margin-bottom: 12px; }
-      .luming-diags { background: #fff7ed; border: 1px solid #fdba74; border-radius: 8px; padding: 10px 14px; }
-      .luming-diags h2 { margin: 0 0 8px; font-size: 14px; }
-      .luming-diags ul { margin: 0; padding-left: 18px; }
-    </style>
-  </head>
-  <body>
-    ${scenes || "<p>No structure scene parsed.</p>"}
-    ${diagnostics ? `<aside class="luming-diags"><h2>Diagnostics</h2><ul>${diagnostics}</ul></aside>` : ""}
-  </body>
-</html>`;
+    return renderPageHtml(result, {
+        fullDocument: true,
+        includeDiagnostics: true,
+        title: "Luming Preview",
+    });
 }
 
 function renderDiagnosticItems(diagnostics: Diagnostic[]): string {
@@ -114,9 +104,16 @@ function renderPureEntity(node: RuntimeNode): string {
     return `<div${style ? ` style="${style}"` : ""}>${content}</div>`;
 }
 
-function renderPageNode(node: RuntimeLayoutNode, pure: boolean): string {
+function renderPageNode(
+    node: RuntimeLayoutNode,
+    pure: boolean,
+    level = 0,
+    flexChild = false
+): string {
     if (node.kind === "entity") {
-        return pure ? renderPureEntity(node.node) : renderRuntimeEntity(node.node, 0);
+        return pure
+            ? renderPureEntity(node.node)
+            : renderRuntimeEntity(node.node, level, flexChild);
     }
 
     const direction = node.direction === "row" ? "row" : "column";
@@ -125,7 +122,10 @@ function renderPageNode(node: RuntimeLayoutNode, pure: boolean): string {
         return `<div style="display: flex; flex-direction: ${direction};">${children}</div>`;
     }
 
-    const children = node.children.map((child) => renderPageNode(child, false)).join("");
+    // `+` 水平组的子项默认横向等分（与 renderLayoutNode 的规则一致）。
+    const children = node.children
+        .map((child) => renderPageNode(child, false, level, node.direction === "row"))
+        .join("");
     return `<div class="luming-group" style="display:flex; flex-direction:${direction}; align-items:stretch; gap:6px;">${children}</div>`;
 }
 
@@ -146,7 +146,7 @@ export interface RenderHtmlOptions {
  */
 export function renderPageHtml(result: CompileResult, options: RenderHtmlOptions = {}): string {
     const pure = options.pure === true;
-    const root = result.scenes[0];
+    const root = result.page;
     const body = root ? renderPageNode(root, pure) : "";
     const fragment = `<div class="luming-page">${body}</div>`;
     const diagnostics = options.includeDiagnostics
@@ -166,6 +166,9 @@ export function renderPageHtml(result: CompileResult, options: RenderHtmlOptions
       .luming-diags { background: #fff7ed; border: 1px solid #fdba74; border-radius: 8px; padding: 10px 14px; }
       .luming-diags h2 { margin: 0 0 8px; font-size: 14px; }
       .luming-diags ul { margin: 0; padding-left: 18px; }`;
+    // Pure mode adds no default styles at all, so do not emit an empty
+    // <style> block either.
+    const styleBlock = css ? `    <style>\n${css}\n    </style>\n` : "";
 
     return `<!doctype html>
 <html lang="en">
@@ -173,10 +176,7 @@ export function renderPageHtml(result: CompileResult, options: RenderHtmlOptions
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title}</title>
-    <style>
-${css}
-    </style>
-  </head>
+${styleBlock}  </head>
   <body>
     ${fragment}
     ${diagnostics ? `<aside class="luming-diags"><h2>Diagnostics</h2><ul>${diagnostics}</ul></aside>` : ""}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="82" height="80" viewBox="0 0 82 80" role="img" aria-label="A above B">
+  <g font-family="'Helvetica Neue', Arial, sans-serif" font-size="13" text-anchor="middle">
+    <rect x="1" y="1" width="80" height="36" rx="4" fill="#b9f9ff" stroke="#45c3ce"/>
+    <text x="41" y="24" fill="#000">A</text>
+    <rect x="1" y="43" width="80" height="36" rx="4" fill="#fffdc6" stroke="#ffca65"/>
+    <text x="41" y="66" fill="#000">B</text>
+  </g>
+</svg>

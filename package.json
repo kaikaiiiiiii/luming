@@ -1,7 +1,7 @@
 {
     "name": "luming-say",
     "version": "0.1.0",
-    "description": "Luming (路明) — a declarative layout DSL for static page structure, with single-file HTML preview and HTML/Vue/React component generation.",
+    "description": "Luming (路明) — a declarative layout DSL for static page structure, compiled to single-file HTML (visual or pure mode).",
     "license": "MIT",
     "author": "kaikaiiiiiii",
     "homepage": "https://kaikaiiiiiii.github.io/luming/",
@@ -19,12 +19,8 @@
         "page-structure",
         "ui",
         "html",
-        "vue",
-        "react",
         "cli"
     ],
-    "main": "dist/index.js",
-    "types": "index.d.ts",
     "bin": {
         "lum": "dist/cli.js"
     },
@@ -32,7 +28,6 @@
         "dist",
         "src",
         "skill",
-        "index.d.ts",
         "README.md",
         "README.zh-CN.md"
     ],
@@ -49,6 +44,7 @@
         "preview": "node dist/cli.js preview",
         "generate": "node dist/cli.js generate",
         "playground": "node scripts/build-playground.js",
+        "verify": "node scripts/verify.js",
         "deploy": "node scripts/deploy-gh-pages.js",
         "prepare": "npm run build",
         "prepublishOnly": "npm test",

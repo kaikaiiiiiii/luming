@@ -13,8 +13,8 @@ layout order, and light styling. One `.luming` file is exactly one page. It comp
 - `lum preview page.luming` opens the result in the default browser.
 
 The CLI command is `lum` (npm package `luming-say`), so `npx luming-say <command>` is
-equivalent when nothing is installed. Component generation for Vue/React was removed; the
-CLI emits HTML only.
+equivalent when nothing is installed. The CLI emits HTML only; it does not generate
+framework component code.
 
 There are no variables, loops, data binding, events, selectors, or runtime. If a task needs
 those, express only the structure in Luming and handle behavior in the surrounding code.
@@ -61,9 +61,12 @@ those, express only the structure in Luming and handle behavior in the surroundi
    same entity replaces its interior as a whole:
 
    ```luming
-   A [ B ]        # then a later line:
-   A [ C ]        # A contains only C now
+   A [ B ]
+
+   A [ C ]
    ```
+
+   The second line rewrites `A`'s interior, so `A` now contains only `C`.
 
 2. **Same-line copies start empty.** `List [Item[Icon] Item Item]` gives the first Item an
    Icon; the two later bare Items are empty, they do not inherit the same-line interior.

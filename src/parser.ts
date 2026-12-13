@@ -26,10 +26,36 @@ const NAME_START_RE = /^[A-Za-z]$/;
 const NAME_CHAR_RE = /^[A-Za-z0-9_]$/;
 const BARE_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const LEADING_ANCHOR_RE = /^([A-Za-z][A-Za-z0-9_]*)\s*:\s*/;
+const HTML_SPECIAL_RE = /["<>&]/;
+
+/**
+ * Style values are serialized into an HTML `style` attribute by the renderer,
+ * where `"` `<` `>` `&` must become entities. The escaping is lossless (browsers
+ * decode entities before CSS parsing), but authors should be told when their
+ * value relies on such characters.
+ */
+function warnHtmlSpecialStyleValue(
+    value: string,
+    line: number,
+    diagnostics: Diagnostic[]
+): void {
+    if (!HTML_SPECIAL_RE.test(value)) {
+        return;
+    }
+    diagnostics.push({
+        level: "warning",
+        line,
+        message:
+            `样式值包含 HTML 特殊字符（" < > &），输出时会按 HTML 实体转义` +
+            `（浏览器渲染时还原，CSS 语义不变）: ${value}`,
+    });
+}
 
 class ExpressionParser {
     private readonly tokens: Token[];
     private index = 0;
+    private depth = 0;
+    private static readonly MAX_DEPTH = 1000;
 
     constructor(tokens: Token[]) {
         this.tokens = tokens;
@@ -48,14 +74,22 @@ class ExpressionParser {
     }
 
     private parseSlash(allowImplicitPlus: boolean): ExpressionNode {
-        const nodes: ExpressionNode[] = [this.parsePlus(allowImplicitPlus)];
-
-        while (this.match("slash")) {
-            this.consume("slash");
-            nodes.push(this.parsePlus(allowImplicitPlus));
+        this.depth += 1;
+        if (this.depth > ExpressionParser.MAX_DEPTH) {
+            throw new Error(`Nesting too deep (max ${ExpressionParser.MAX_DEPTH})`);
         }
+        try {
+            const nodes: ExpressionNode[] = [this.parsePlus(allowImplicitPlus)];
 
-        return collapseGroup("column", nodes);
+            while (this.match("slash")) {
+                this.consume("slash");
+                nodes.push(this.parsePlus(allowImplicitPlus));
+            }
+
+            return collapseGroup("column", nodes);
+        } finally {
+            this.depth -= 1;
+        }
     }
 
     private parsePlus(allowImplicitPlus: boolean): ExpressionNode {
@@ -160,7 +194,12 @@ function ensureTemplate(
     name: string,
     line: number
 ): TemplateDefinition {
-    const existing = templates[name];
+    // Use an own-property check: `templates` is (or may be) a plain object whose
+    // prototype exposes members such as `constructor` / `toString`, and those are
+    // legal ASCII entity names per the specification.
+    const existing = Object.prototype.hasOwnProperty.call(templates, name)
+        ? templates[name]
+        : undefined;
     if (existing) {
         return existing;
     }
@@ -169,7 +208,7 @@ function ensureTemplate(
         name,
         firstDefinedLine: line,
         interiorDeclarations: [],
-        styles: {},
+        styles: Object.create(null) as Record<string, string>,
     };
     templates[name] = created;
     templateOrder.push(name);
@@ -316,6 +355,7 @@ function resolveInlineStyles(
         }
         for (const item of resolved) {
             pairs.push({ key: item.key, value: item.value });
+            warnHtmlSpecialStyleValue(item.value, lineNumber, diagnostics);
         }
     }
     return pairs;
@@ -501,7 +541,10 @@ function parseStructureLine(
 }
 
 export function parse(source: string): ParsedDocument {
-    const templates: Record<string, TemplateDefinition> = {};
+    // Null-prototype maps keep entity names that collide with `Object.prototype`
+    // members (`constructor`, `toString`, `valueOf`, ...) from resolving to
+    // inherited functions.
+    const templates: Record<string, TemplateDefinition> = Object.create(null);
     const templateOrder: string[] = [];
     const diagnostics: Diagnostic[] = [];
     const statements: ParsedStatement[] = [];
@@ -534,6 +577,7 @@ export function parse(source: string): ParsedDocument {
                 }
                 for (const item of resolved) {
                     template.styles[item.key] = item.value;
+                    warnHtmlSpecialStyleValue(item.value, lineNumber, diagnostics);
                 }
             }
             statements.push({
@@ -579,6 +623,63 @@ export function parse(source: string): ParsedDocument {
                     `（第 ${lineNumbers} 行），按行序后者生效；同行内的声明按书写位置各自呈现`,
             });
         }
+    }
+
+    // The bare-name heuristic that ends a style chunk cannot always tell sibling
+    // entities from style values (`Item: bg #99f Item Item`). Surface likely
+    // swallowed siblings instead of dropping them silently.
+    const knownNames = new Set(templateOrder);
+    const warnedSwallowed = new Set<string>();
+    const reportSwallowedValue = (value: string, line: number): void => {
+        const words = value.trim().split(/\s+/);
+        if (words.length < 2) {
+            return;
+        }
+        const swallowed = words
+            .slice(1)
+            .some((word) => BARE_NAME_RE.test(word) && knownNames.has(word));
+        if (!swallowed) {
+            return;
+        }
+        const key = `${line}\u0000${value}`;
+        if (warnedSwallowed.has(key)) {
+            return;
+        }
+        warnedSwallowed.add(key);
+        diagnostics.push({
+            level: "warning",
+            line,
+            message: `样式值疑似吞并了同级主体（缺少 ; 分隔）: ${value}`,
+        });
+    };
+    const walkInlineStyles = (expression: ExpressionNode, line: number): void => {
+        if (expression.kind === "entity") {
+            for (const pair of expression.inlineStyles ?? []) {
+                reportSwallowedValue(pair.value, line);
+            }
+            return;
+        }
+        if (expression.kind === "container") {
+            for (const pair of expression.inlineStyles ?? []) {
+                reportSwallowedValue(pair.value, line);
+            }
+            walkInlineStyles(expression.content, line);
+            return;
+        }
+        for (const child of expression.children) {
+            walkInlineStyles(child, line);
+        }
+    };
+    for (const statement of statements) {
+        if (statement.kind === "style") {
+            for (const token of statement.tokens) {
+                for (const item of resolveStyleToken(token) ?? []) {
+                    reportSwallowedValue(item.value, statement.line);
+                }
+            }
+            continue;
+        }
+        walkInlineStyles(statement.expression, statement.line);
     }
 
     return {
