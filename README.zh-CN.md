@@ -115,15 +115,15 @@ Form: rd 4;
 
 ## 布局关系表达式：
 
-![A 在 B 上方](img/layout-vertical.svg)：`A / B` 表示在同一层级，A 在上，B 在下。这是无排版的 HTML 文档中最常见的排列关系。
+<img src="img/layout-vertical.svg" alt="A 在 B 上方" align="left"> `A / B` 表示在同一层级，A 在上，B 在下。这是无排版的 HTML 文档中最常见的排列关系。<br clear="all">
 
-![A 在 B 左侧](img/layout-horizontal.svg)：`A + B` 表示 A 和 B 在同一层级，A 在左，B 在右。
+<img src="img/layout-horizontal.svg" alt="A 在 B 左侧" align="left"> `A + B` 表示 A 和 B 在同一层级，A 在左，B 在右。<br clear="all">
 
-![B 包含 A 和 C](img/layout-contain.svg)：`B [ A / C ]` 表示 B 是 A、C 的容器。`[]` 表示包含关系。
+<img src="img/layout-contain.svg" alt="B 包含 A 和 C" align="left"> `B [ A / C ]` 表示 B 是 A、C 的容器。`[]` 表示包含关系。<br clear="all">
 
-![A、B 在上，C 在下](img/layout-horizontal-vertical.svg)：`A + B / C` 表示 A 左上， B 右上， C 在 A B 的下方，三者同一层级。
+<img src="img/layout-horizontal-vertical.svg" alt="A、B 在上，C 在下" align="left"> `A + B / C` 表示 A 左上， B 右上， C 在 A B 的下方，三者同一层级。<br clear="all">
 
-![A 在左，B 在 C 上方](img/layout-group.svg)：`A + (B / C)` 表示 A 在左，B 在上，C 右下，三者同一层级。**`()`** 表示在同层内，强制优先级处理。也就是说 BC 先合起来，再与 A 进行左右排列关系的处理。
+<img src="img/layout-group.svg" alt="A 在左，B 在 C 上方" align="left"> `A + (B / C)` 表示 A 在左，B 在上，C 右下，三者同一层级。**`()`** 表示在同层内，强制优先级处理。也就是说 BC 先合起来，再与 A 进行左右排列关系的处理。<br clear="all">
 
 注： `()` 分组符是一个特殊的符号，在不同的布局方案中它有不同的实现方式。在 flex 或更早的 float 布局中，需要借助一个容器元素才能实现对应效果。这种情况下 `()` 等效于一个匿名的 `[]`，对于 Grid 布局来说，则不需要额外的容器元素，而是直接在同一层级内调整元素的排列方式。根据 路明 的设计哲学，`()` 在语义上被定义为『布局运算优先级』而非直接映射为匿名容器或层级关系。
 
