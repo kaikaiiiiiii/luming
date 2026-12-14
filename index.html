@@ -183,12 +183,40 @@ __define("./parser", function (module, exports, require) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.parse = parse;
 const style_1 = require("./style");
-const STRUCTURE_CHARS = new Set(["+", "/", "[", "]", "(", ")"]);
-const NAME_START_RE = /^[A-Za-z]$/;
-const NAME_CHAR_RE = /^[A-Za-z0-9_]$/;
-const BARE_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
-const LEADING_ANCHOR_RE = /^([A-Za-z][A-Za-z0-9_]*)\s*:\s*/;
 const HTML_SPECIAL_RE = /["<>&]/;
+const ASCII_LETTER_RE = /^[A-Za-z]$/;
+const ASCII_DIGIT_RE = /^[0-9]$/;
+const LETTER_RE = /^\p{L}$/u;
+const HAN_RE = /^\p{Script=Han}$/u;
+const HIRAGANA_RE = /^\p{Script=Hiragana}$/u;
+const KATAKANA_RE = /^\p{Script=Katakana}$/u;
+const HANGUL_SYLLABLE_RE = /^[\uAC00-\uD7A3]$/;
+/** Read one Unicode code point as a string (surrogate pairs stay intact). */
+function readChar(source, index) {
+    const codePoint = source.codePointAt(index);
+    return codePoint === undefined ? "" : String.fromCodePoint(codePoint);
+}
+/**
+ * Entity-name characters: ASCII Latin, Han, Hiragana, Katakana (precomposed
+ * single code points), precomposed Hangul syllables, `_`, and `ー`.
+ * Combining marks and other scripts are intentionally excluded.
+ */
+function isNameStartChar(char) {
+    if (!char) {
+        return false;
+    }
+    if (char === "_" || char === "\u30FC") {
+        return true;
+    }
+    if (ASCII_LETTER_RE.test(char) || HANGUL_SYLLABLE_RE.test(char)) {
+        return true;
+    }
+    return LETTER_RE.test(char)
+        && (HAN_RE.test(char) || HIRAGANA_RE.test(char) || KATAKANA_RE.test(char));
+}
+function isNameChar(char) {
+    return isNameStartChar(char) || ASCII_DIGIT_RE.test(char);
+}
 /**
  * Style values are serialized into an HTML `style` attribute by the renderer,
  * where `"` `<` `>` `&` must become entities. The escaping is lossless (browsers
@@ -353,26 +381,86 @@ function collapseGroup(direction, nodes) {
     }
     return { kind: "group", direction, children: flattened };
 }
-/** Characters that end a style chunk when they appear outside parentheses. */
-const STYLE_TERMINATOR_CHARS = new Set(["+", "/", "[", "]"]);
+/** True when `Name:` (a possible style anchor) starts at `index`. */
+function isNameAnchorAt(source, index) {
+    const first = readChar(source, index);
+    if (!isNameStartChar(first)) {
+        return false;
+    }
+    let cursor = index + first.length;
+    while (cursor < source.length) {
+        const char = readChar(source, cursor);
+        if (!isNameChar(char)) {
+            break;
+        }
+        cursor += char.length;
+    }
+    while (cursor < source.length && /\s/.test(source[cursor])) {
+        cursor += 1;
+    }
+    return source[cursor] === ":";
+}
+/** Match a leading `Name:` anchor at the start of a line. */
+function matchLeadingAnchor(line) {
+    const first = readChar(line, 0);
+    if (!isNameStartChar(first)) {
+        return null;
+    }
+    let cursor = first.length;
+    while (cursor < line.length) {
+        const char = readChar(line, cursor);
+        if (!isNameChar(char)) {
+            break;
+        }
+        cursor += char.length;
+    }
+    const name = line.slice(0, cursor);
+    while (cursor < line.length && /\s/.test(line[cursor])) {
+        cursor += 1;
+    }
+    if (line[cursor] !== ":") {
+        return null;
+    }
+    return { name, colonIndex: cursor };
+}
 /**
- * Scan a style chunk starting right after a `name:` anchor. The chunk ends at a
- * top-level structure character (`+ / [ ]`), at an unmatched `)` that closes an
- * enclosing group, or at end of line. Paired parentheses belong to the value
- * (`rgba(...)`, `calc(...)`, `url(...)`), so characters inside them are value
- * characters and a `;` inside parentheses never splits tokens. A `;` whose
- * following segment (up to the next structure char / `;` / EOL) consists solely
- * of bare entity names is the boundary between the style block and sibling
- * entities (e.g. `Item: bg #99f; Item Item`).
+ * Scan a style block starting right after its `:`. A valid block is one or
+ * more `<style>;` units; the block ends at the last top-level `;` before the
+ * next `Name:` anchor, a structure terminator, or end of line. A `;` inside
+ * parentheses or quotes is part of the value. The text after the last `;` is
+ * left to the structure parser.
  */
-function scanStyleChunk(source, start) {
+function scanStyleBlock(source, start) {
     let index = start;
     let depth = 0;
+    let quote = null;
+    let escaped = false;
+    let lastSemicolon = -1;
+    let tokenStart = start;
+    const tokens = [];
     while (index < source.length) {
-        const char = source[index];
+        const char = readChar(source, index);
+        if (quote !== null) {
+            if (escaped) {
+                escaped = false;
+            }
+            else if (char === "\\") {
+                escaped = true;
+            }
+            else if (char === quote) {
+                quote = null;
+            }
+            index += char.length;
+            continue;
+        }
+        if (char === "\"" || char === "'") {
+            quote = char;
+            index += char.length;
+            continue;
+        }
         if (char === "(") {
             depth += 1;
-            index += 1;
+            index += char.length;
             continue;
         }
         if (char === ")") {
@@ -380,81 +468,39 @@ function scanStyleChunk(source, start) {
                 break;
             }
             depth -= 1;
-            index += 1;
+            index += char.length;
             continue;
         }
         if (depth > 0) {
+            index += char.length;
+            continue;
+        }
+        if (char === ";") {
+            const token = source.slice(tokenStart, index).trim();
+            if (token) {
+                tokens.push(token);
+            }
+            lastSemicolon = index;
+            tokenStart = index + 1;
             index += 1;
             continue;
         }
-        if (STYLE_TERMINATOR_CHARS.has(char)) {
+        // Only after a completed style unit can a `Name:` start a new anchor.
+        if (lastSemicolon !== -1 && isNameAnchorAt(source, index)) {
             break;
         }
-        if (char === ";") {
-            let cursor = index + 1;
-            while (cursor < source.length && /\s/.test(source[cursor])) {
-                cursor += 1;
-            }
-            // Look ahead for sibling entity names: parenthesized CSS values such as
-            // `calc(100% - 20px)` are scanned as content (so they are not mistaken
-            // for bare names); an unmatched `)` ends the segment.
-            let segmentEnd = cursor;
-            let segmentDepth = 0;
-            while (segmentEnd < source.length) {
-                const segmentChar = source[segmentEnd];
-                if (segmentChar === "(") {
-                    segmentDepth += 1;
-                    segmentEnd += 1;
-                    continue;
-                }
-                if (segmentChar === ")") {
-                    if (segmentDepth === 0) {
-                        break;
-                    }
-                    segmentDepth -= 1;
-                    segmentEnd += 1;
-                    continue;
-                }
-                if (segmentDepth > 0) {
-                    segmentEnd += 1;
-                    continue;
-                }
-                if (STYLE_TERMINATOR_CHARS.has(segmentChar) || segmentChar === ";") {
-                    break;
-                }
-                segmentEnd += 1;
-            }
-            const words = source.slice(cursor, segmentEnd).trim().split(/\s+/).filter(Boolean);
-            const allBareNames = words.length > 0 && words.every((word) => BARE_NAME_RE.test(word));
-            if (allBareNames) {
-                return { tokens: splitStyleTokens(source.slice(start, index)), end: index + 1 };
-            }
+        if (char === "+" || char === "/" || char === "[" || char === "]") {
+            break;
         }
-        index += 1;
+        index += char.length;
     }
-    return { tokens: splitStyleTokens(source.slice(start, index)), end: index };
-}
-/** Split a style chunk on `;` at paren depth 0 (semicolons inside `(...)` are value chars). */
-function splitStyleTokens(chunk) {
-    const tokens = [];
-    let current = "";
-    let depth = 0;
-    for (const char of chunk) {
-        if (char === "(") {
-            depth += 1;
-        }
-        else if (char === ")") {
-            depth = Math.max(0, depth - 1);
-        }
-        if (char === ";" && depth === 0) {
-            tokens.push(current.trim());
-            current = "";
-            continue;
-        }
-        current += char;
+    if (lastSemicolon === -1) {
+        throw new Error("Style block must end with ';'");
     }
-    tokens.push(current.trim());
-    return tokens.filter(Boolean);
+    if (tokens.length === 0) {
+        throw new Error("Style block must contain at least one '<style>;'");
+    }
+    return { tokens, end: lastSemicolon + 1 };
 }
 function resolveInlineStyles(tokens, lineNumber, diagnostics) {
     const pairs = [];
@@ -479,46 +525,50 @@ function tokenizeStructure(input, lineNumber, diagnostics) {
     const tokens = [];
     let index = 0;
     while (index < input.length) {
-        const char = input[index];
+        const char = readChar(input, index);
         if (/\s/.test(char)) {
-            index += 1;
+            index += char.length;
             continue;
         }
         if (char === "+") {
             tokens.push({ type: "plus", value: char, index });
-            index += 1;
+            index += char.length;
             continue;
         }
         if (char === "/") {
             tokens.push({ type: "slash", value: char, index });
-            index += 1;
+            index += char.length;
             continue;
         }
         if (char === "[") {
             tokens.push({ type: "lbracket", value: char, index });
-            index += 1;
+            index += char.length;
             continue;
         }
         if (char === "]") {
             tokens.push({ type: "rbracket", value: char, index });
-            index += 1;
+            index += char.length;
             continue;
         }
         if (char === "(") {
             tokens.push({ type: "lparen", value: char, index });
-            index += 1;
+            index += char.length;
             continue;
         }
         if (char === ")") {
             tokens.push({ type: "rparen", value: char, index });
-            index += 1;
+            index += char.length;
             continue;
         }
-        if (NAME_START_RE.test(char)) {
+        if (isNameStartChar(char)) {
             const start = index;
-            index += 1;
-            while (index < input.length && NAME_CHAR_RE.test(input[index])) {
-                index += 1;
+            index += char.length;
+            while (index < input.length) {
+                const next = readChar(input, index);
+                if (!isNameChar(next)) {
+                    break;
+                }
+                index += next.length;
             }
             const value = input.slice(start, index);
             // Inline style anchor: `Name: tokens` (optional spaces before the colon).
@@ -527,7 +577,7 @@ function tokenizeStructure(input, lineNumber, diagnostics) {
                 probe += 1;
             }
             if (input[probe] === ":") {
-                const { tokens: styleTokens, end } = scanStyleChunk(input, probe + 1);
+                const { tokens: styleTokens, end } = scanStyleBlock(input, probe + 1);
                 tokens.push({
                     type: "name",
                     value,
@@ -633,13 +683,27 @@ function parse(source) {
         }
         // Leading `Name:` anchor = an entity-level style declaration; whatever
         // follows it (if anything) is a structure expression on the same line.
-        const leadingAnchor = LEADING_ANCHOR_RE.exec(line);
+        const leadingAnchor = matchLeadingAnchor(line);
         let structurePart = line;
         if (leadingAnchor) {
-            const name = leadingAnchor[1];
-            const { tokens, end } = scanStyleChunk(line, leadingAnchor[0].length);
+            const name = leadingAnchor.name;
+            let styleTokens;
+            let styleEnd;
+            try {
+                const scanned = scanStyleBlock(line, leadingAnchor.colonIndex + 1);
+                styleTokens = scanned.tokens;
+                styleEnd = scanned.end;
+            }
+            catch (error) {
+                diagnostics.push({
+                    level: "error",
+                    line: lineNumber,
+                    message: error instanceof Error ? error.message : "Style parse failed",
+                });
+                return;
+            }
             const template = ensureTemplate(templates, templateOrder, name, lineNumber);
-            for (const token of tokens) {
+            for (const token of styleTokens) {
                 const resolved = (0, style_1.resolveStyleToken)(token);
                 if (!resolved) {
                     diagnostics.push({
@@ -659,11 +723,11 @@ function parse(source) {
                 line: lineNumber,
                 raw: line,
                 entity: name,
-                tokens,
+                tokens: styleTokens,
             });
-            const rest = line.slice(end);
+            const rest = line.slice(styleEnd);
             // A trailing structure after the anchor continues from the anchored
-            // entity itself: `A: bg #fda/Footer` ≡ style(A) + structure `A / Footer`.
+            // entity itself: `A: bg #fda;/Footer` ≡ style(A) + structure `A / Footer`.
             structurePart = rest.trim() ? name + rest : "";
         }
         const trimmed = structurePart.trim();
@@ -689,62 +753,6 @@ function parse(source) {
             });
         }
     }
-    // The bare-name heuristic that ends a style chunk cannot always tell sibling
-    // entities from style values (`Item: bg #99f Item Item`). Surface likely
-    // swallowed siblings instead of dropping them silently.
-    const knownNames = new Set(templateOrder);
-    const warnedSwallowed = new Set();
-    const reportSwallowedValue = (value, line) => {
-        const words = value.trim().split(/\s+/);
-        if (words.length < 2) {
-            return;
-        }
-        const swallowed = words
-            .slice(1)
-            .some((word) => BARE_NAME_RE.test(word) && knownNames.has(word));
-        if (!swallowed) {
-            return;
-        }
-        const key = `${line}\u0000${value}`;
-        if (warnedSwallowed.has(key)) {
-            return;
-        }
-        warnedSwallowed.add(key);
-        diagnostics.push({
-            level: "warning",
-            line,
-            message: `样式值疑似吞并了同级主体（缺少 ; 分隔）: ${value}`,
-        });
-    };
-    const walkInlineStyles = (expression, line) => {
-        if (expression.kind === "entity") {
-            for (const pair of expression.inlineStyles ?? []) {
-                reportSwallowedValue(pair.value, line);
-            }
-            return;
-        }
-        if (expression.kind === "container") {
-            for (const pair of expression.inlineStyles ?? []) {
-                reportSwallowedValue(pair.value, line);
-            }
-            walkInlineStyles(expression.content, line);
-            return;
-        }
-        for (const child of expression.children) {
-            walkInlineStyles(child, line);
-        }
-    };
-    for (const statement of statements) {
-        if (statement.kind === "style") {
-            for (const token of statement.tokens) {
-                for (const item of (0, style_1.resolveStyleToken)(token) ?? []) {
-                    reportSwallowedValue(item.value, statement.line);
-                }
-            }
-            continue;
-        }
-        walkInlineStyles(statement.expression, statement.line);
-    }
     return {
         source,
         statements,
@@ -768,6 +776,12 @@ const parser_1 = require("./parser");
  * of legal input can exhaust the heap.
  */
 const DEFAULT_MAX_NODES = 200000;
+/**
+ * Maximum ancestor-chain depth for one expansion. The parser already caps
+ * written nesting, but a chain of single-reference lines (`X0 [X1]`,
+ * `X1 [X2]`, ...) grows only the runtime path, so it needs its own limit.
+ */
+const DEFAULT_MAX_DEPTH = 1000;
 function getTemplate(document, name) {
     return Object.prototype.hasOwnProperty.call(document.templates, name)
         ? document.templates[name]
@@ -776,11 +790,11 @@ function getTemplate(document, name) {
 /**
  * Content resolution for a container occurrence (position has written interior):
  * a declaration from a LATER line overrides the written interior (cross-line
- * override may reach into a scene line); otherwise the written interior applies
+ * override may reach into a unit line); otherwise the written interior applies
  * as written (same-line declarations are parallel and never override it).
  */
-function resolveContainerContent(name, written, sceneLine, document) {
-    const later = lastDeclarationAfter(name, sceneLine, document);
+function resolveContainerContent(name, written, unitLine, document) {
+    const later = lastDeclarationAfter(name, unitLine, document);
     return later ? later.content : written;
 }
 /**
@@ -788,8 +802,8 @@ function resolveContainerContent(name, written, sceneLine, document) {
  * line wins; otherwise the latest declaration from an EARLIER line (same-line
  * written interiors never leak into bare sibling positions); otherwise empty.
  */
-function resolveBareContent(name, sceneLine, document) {
-    const later = lastDeclarationAfter(name, sceneLine, document);
+function resolveBareContent(name, unitLine, document) {
+    const later = lastDeclarationAfter(name, unitLine, document);
     if (later) {
         return later.content;
     }
@@ -797,18 +811,18 @@ function resolveBareContent(name, sceneLine, document) {
     if (!template) {
         return null;
     }
-    const earlier = template.interiorDeclarations.filter((declaration) => declaration.line < sceneLine);
+    const earlier = template.interiorDeclarations.filter((declaration) => declaration.line < unitLine);
     if (earlier.length > 0) {
         return earlier[earlier.length - 1].content;
     }
     return null;
 }
-function lastDeclarationAfter(name, sceneLine, document) {
+function lastDeclarationAfter(name, unitLine, document) {
     const template = getTemplate(document, name);
     if (!template) {
         return null;
     }
-    const later = template.interiorDeclarations.filter((declaration) => declaration.line > sceneLine);
+    const later = template.interiorDeclarations.filter((declaration) => declaration.line > unitLine);
     if (later.length > 0) {
         return later[later.length - 1];
     }
@@ -854,8 +868,20 @@ function minimalLayoutNode(expression, document, diagnostics) {
         node: makeNode(expression.name, expression.inlineStyles, document, diagnostics),
     };
 }
-function expandExpr(expression, sceneLine, document, diagnostics, path, budget) {
+function expandExpr(expression, unitLine, document, diagnostics, path, budget) {
     if (budget.exceeded) {
+        return minimalLayoutNode(expression, document, diagnostics);
+    }
+    if (path.length > budget.maxDepth) {
+        budget.exceeded = true;
+        if (!budget.depthReported) {
+            budget.depthReported = true;
+            diagnostics.push({
+                level: "error",
+                message: `Document expansion exceeded depth ${budget.maxDepth}; ` +
+                    "expansion was truncated (possible runaway nesting)",
+            });
+        }
         return minimalLayoutNode(expression, document, diagnostics);
     }
     budget.nodes += 1;
@@ -875,15 +901,15 @@ function expandExpr(expression, sceneLine, document, diagnostics, path, budget) 
         return {
             kind: "group",
             direction: expression.direction,
-            children: expression.children.map((child) => expandExpr(child, sceneLine, document, diagnostics, path, budget)),
+            children: expression.children.map((child) => expandExpr(child, unitLine, document, diagnostics, path, budget)),
         };
     }
     if (expression.kind === "container") {
         const node = makeNode(expression.name, expression.inlineStyles, document, diagnostics);
-        const content = resolveContainerContent(expression.name, expression.content, sceneLine, document);
+        const content = resolveContainerContent(expression.name, expression.content, unitLine, document);
         path.push(expression.name);
         node.content = content
-            ? expandExpr(content, sceneLine, document, diagnostics, path, budget)
+            ? expandExpr(content, unitLine, document, diagnostics, path, budget)
             : null;
         path.pop();
         return { kind: "entity", node };
@@ -893,10 +919,10 @@ function expandExpr(expression, sceneLine, document, diagnostics, path, budget) 
         return { kind: "entity", node: makeTerminus(expression.name, document) };
     }
     const node = makeNode(expression.name, expression.inlineStyles, document, diagnostics);
-    const content = resolveBareContent(expression.name, sceneLine, document);
+    const content = resolveBareContent(expression.name, unitLine, document);
     path.push(expression.name);
     node.content = content
-        ? expandExpr(content, sceneLine, document, diagnostics, path, budget)
+        ? expandExpr(content, unitLine, document, diagnostics, path, budget)
         : null;
     path.pop();
     return { kind: "entity", node };
@@ -967,8 +993,10 @@ function compile(source, options = {}) {
     const budget = {
         nodes: 0,
         maxNodes: DEFAULT_MAX_NODES,
+        maxDepth: DEFAULT_MAX_DEPTH,
         exceeded: false,
         reported: false,
+        depthReported: false,
     };
     const compileResult = {
         mode,
@@ -1050,8 +1078,30 @@ function parseAndCompile(source, options = {}) {
     };
 
     var STRUCTURE_CHARS = "+/[]()";
-    var BARE_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
-    var LEADING_ANCHOR_RE = /^([A-Za-z][A-Za-z0-9_]*)\s*:\s*/;
+    var ASCII_LETTER_RE = /^[A-Za-z]$/;
+    var ASCII_DIGIT_RE = /^[0-9]$/;
+    var LETTER_RE = /^\p{L}$/u;
+    var HAN_RE = /^\p{Script=Han}$/u;
+    var HIRAGANA_RE = /^\p{Script=Hiragana}$/u;
+    var KATAKANA_RE = /^\p{Script=Katakana}$/u;
+    var HANGUL_SYLLABLE_RE = /^[\uAC00-\uD7A3]$/;
+
+    function readChar(source, index) {
+        var codePoint = source.codePointAt(index);
+        return codePoint === undefined ? "" : String.fromCodePoint(codePoint);
+    }
+
+    function isNameStartChar(ch) {
+        if (!ch) return false;
+        if (ch === "_" || ch === "\u30FC") return true;
+        if (ASCII_LETTER_RE.test(ch) || HANGUL_SYLLABLE_RE.test(ch)) return true;
+        return LETTER_RE.test(ch)
+            && (HAN_RE.test(ch) || HIRAGANA_RE.test(ch) || KATAKANA_RE.test(ch));
+    }
+
+    function isNameChar(ch) {
+        return isNameStartChar(ch) || ASCII_DIGIT_RE.test(ch);
+    }
 
     var sourceEl = document.getElementById("source");
     var highlightCodeEl = document.getElementById("highlightCode");
@@ -1069,69 +1119,87 @@ function parseAndCompile(source, options = {}) {
         return '<span class="' + cls + '">' + escapeHtml(text) + "</span>";
     }
 
+    function isNameAnchorAt(source, index) {
+        var first = readChar(source, index);
+        if (!isNameStartChar(first)) return false;
+        var cursor = index + first.length;
+        while (cursor < source.length) {
+            var ch = readChar(source, cursor);
+            if (!isNameChar(ch)) break;
+            cursor += ch.length;
+        }
+        while (cursor < source.length && /\s/.test(source[cursor])) cursor += 1;
+        return source[cursor] === ":";
+    }
+
+    function matchLeadingAnchor(line) {
+        var first = readChar(line, 0);
+        if (!isNameStartChar(first)) return null;
+        var cursor = first.length;
+        while (cursor < line.length) {
+            var ch = readChar(line, cursor);
+            if (!isNameChar(ch)) break;
+            cursor += ch.length;
+        }
+        var name = line.slice(0, cursor);
+        while (cursor < line.length && /\s/.test(line[cursor])) cursor += 1;
+        if (line[cursor] !== ":") return null;
+        return { name: name, colonIndex: cursor, styleStart: cursor + 1 };
+    }
+
     function findStyleChunkEnd(source, start) {
-        // Mirror src/parser.ts scanStyleChunk: paired parentheses belong to the
-        // value (`rgba(...)`, `calc(...)`, `url(...)`), so structure characters
-        // inside them are value characters.
+        // Mirror src/parser.ts scanStyleBlock: a style block is one or more
+        // `<style>;` units; the last top-level `;` before the next anchor or
+        // structure terminator closes it.
         var i = start;
         var depth = 0;
+        var quote = null;
+        var escaped = false;
+        var lastSemicolon = -1;
         while (i < source.length) {
-            var ch = source[i];
-            if (ch === "(") {
-                depth += 1;
-                i += 1;
+            var ch = readChar(source, i);
+            if (quote !== null) {
+                if (escaped) escaped = false;
+                else if (ch === "\\") escaped = true;
+                else if (ch === quote) quote = null;
+                i += ch.length;
                 continue;
             }
+            if (ch === '"' || ch === "'") { quote = ch; i += ch.length; continue; }
+            if (ch === "(") { depth += 1; i += ch.length; continue; }
             if (ch === ")") {
                 if (depth === 0) break;
                 depth -= 1;
-                i += 1;
+                i += ch.length;
                 continue;
             }
-            if (depth > 0) {
-                i += 1;
-                continue;
-            }
-            if (STRUCTURE_CHARS.indexOf(ch) >= 0) break;
-            if (ch === ";") {
-                var j = i + 1;
-                while (j < source.length && /\s/.test(source[j])) j += 1;
-                var segEnd = j;
-                var segDepth = 0;
-                while (segEnd < source.length) {
-                    var segmentChar = source[segEnd];
-                    if (segmentChar === "(") {
-                        segDepth += 1;
-                        segEnd += 1;
-                        continue;
-                    }
-                    if (segmentChar === ")") {
-                        if (segDepth === 0) break;
-                        segDepth -= 1;
-                        segEnd += 1;
-                        continue;
-                    }
-                    if (segDepth > 0) {
-                        segEnd += 1;
-                        continue;
-                    }
-                    if (STRUCTURE_CHARS.indexOf(segmentChar) >= 0 || segmentChar === ";") break;
-                    segEnd += 1;
-                }
-                var words = source.slice(j, segEnd).trim().split(/\s+/).filter(Boolean);
-                var allNames = words.length > 0 && words.every(function (w) { return BARE_NAME_RE.test(w); });
-                if (allNames) return i + 1;
-            }
-            i += 1;
+            if (depth > 0) { i += ch.length; continue; }
+            if (ch === ";") { lastSemicolon = i; i += 1; continue; }
+            if (lastSemicolon !== -1 && isNameAnchorAt(source, i)) break;
+            if (ch === "+" || ch === "/" || ch === "[" || ch === "]") break;
+            i += ch.length;
         }
-        return i;
+        return lastSemicolon === -1 ? start : lastSemicolon + 1;
     }
 
     function styleSegments(source, start, end) {
         var segs = [];
         var segStart = start;
+        var depth = 0;
+        var quote = null;
+        var escaped = false;
         for (var i = start; i <= end; i += 1) {
-            if (i === end || source[i] === ";") {
+            var ch = i < end ? source[i] : "";
+            if (quote !== null) {
+                if (escaped) escaped = false;
+                else if (ch === "\\") escaped = true;
+                else if (ch === quote) quote = null;
+                continue;
+            }
+            if (ch === '"' || ch === "'") { quote = ch; continue; }
+            if (ch === "(") { depth += 1; continue; }
+            if (ch === ")") { depth = Math.max(0, depth - 1); continue; }
+            if (i === end || (ch === ";" && depth === 0)) {
                 var text = source.slice(segStart, i);
                 if (text.trim()) segs.push({ text: text, start: segStart, end: i });
                 segStart = i + 1;
@@ -1148,8 +1216,8 @@ function parseAndCompile(source, options = {}) {
     /* 逐行高亮上下文：顶层单元行、每行容器声明（含 dead 标记）、样式行死属性 */
     function buildContext(result) {
         var doc = result.document;
-        var sceneLines = {};
-        result.unitLineNumbers.forEach(function (line) { sceneLines[line] = true; });
+        var unitLines = {};
+        result.unitLineNumbers.forEach(function (line) { unitLines[line] = true; });
 
         var maxDeclLine = {};
         Object.keys(doc.templates).forEach(function (name) {
@@ -1200,7 +1268,7 @@ function parseAndCompile(source, options = {}) {
             Object.keys(keys).forEach(function (key) { acc[key] = true; });
         }
 
-        return { sceneLines: sceneLines, containersByLine: containersByLine, styleLines: styleLines };
+        return { unitLines: unitLines, containersByLine: containersByLine, styleLines: styleLines };
     }
 
     function emitStyleSegments(source, start, end, deadKeys) {
@@ -1222,14 +1290,18 @@ function parseAndCompile(source, options = {}) {
         var containerIndex = 0;
         var i = start;
         while (i < end) {
-            var ch = source[i];
-            if (/\s/.test(ch)) { html += escapeHtml(ch); i += 1; continue; }
-            if (STRUCTURE_CHARS.indexOf(ch) >= 0) { html += span("tok-op", ch); i += 1; continue; }
-            if (!/^[A-Za-z]$/.test(ch)) { html += escapeHtml(ch); i += 1; continue; }
+            var ch = readChar(source, i);
+            if (/\s/.test(ch)) { html += escapeHtml(ch); i += ch.length; continue; }
+            if (STRUCTURE_CHARS.indexOf(ch) >= 0) { html += span("tok-op", ch); i += ch.length; continue; }
+            if (!isNameStartChar(ch)) { html += escapeHtml(ch); i += ch.length; continue; }
 
             var nameStart = i;
-            i += 1;
-            while (i < end && /[A-Za-z0-9_]/.test(source[i])) i += 1;
+            i += ch.length;
+            while (i < end) {
+                var next = readChar(source, i);
+                if (!isNameChar(next)) break;
+                i += next.length;
+            }
             var name = source.slice(nameStart, i);
 
             var probe = i;
@@ -1269,19 +1341,18 @@ function parseAndCompile(source, options = {}) {
 
         var isStructureLine = Object.prototype.hasOwnProperty.call(ctx.containersByLine, lineNumber);
         var styleInfo = ctx.styleLines[lineNumber];
-        var isSceneLine = !!ctx.sceneLines[lineNumber];
+        var isUnitLine = !!ctx.unitLines[lineNumber];
 
         var html = "";
         var structureStart = 0;
 
-        var leadingAnchor = LEADING_ANCHOR_RE.exec(line);
+        var leadingAnchor = matchLeadingAnchor(line);
         if (leadingAnchor) {
-            var anchorEnd = leadingAnchor[0].length;
-            var chunkEnd = findStyleChunkEnd(line, anchorEnd);
+            var chunkEnd = findStyleChunkEnd(line, leadingAnchor.styleStart);
             var deadKeys = styleInfo ? styleInfo.deadKeys : {};
-            html += span("tok-name", leadingAnchor[1]);
-            html += span("tok-colon", line.slice(leadingAnchor[1].length, anchorEnd));
-            html += emitStyleSegments(line, anchorEnd, chunkEnd, deadKeys);
+            html += span("tok-name", leadingAnchor.name);
+            html += span("tok-colon", line.slice(leadingAnchor.name.length, leadingAnchor.styleStart));
+            html += emitStyleSegments(line, leadingAnchor.styleStart, chunkEnd, deadKeys);
             structureStart = chunkEnd;
             isStructureLine = Object.prototype.hasOwnProperty.call(ctx.containersByLine, lineNumber);
         } else if (!isStructureLine && !styleInfo) {
@@ -1295,7 +1366,7 @@ function parseAndCompile(source, options = {}) {
 
         var containersList = ctx.containersByLine[lineNumber] || [];
         var allDead = containersList.length > 0 && containersList.every(function (c) { return c.dead; });
-        var wholeDead = !isSceneLine && !leadingAnchor && (containersList.length === 0 || allDead);
+        var wholeDead = !isUnitLine && !leadingAnchor && (containersList.length === 0 || allDead);
 
         if (wholeDead) {
             return span("dead", line);
