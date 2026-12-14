@@ -137,40 +137,13 @@ Although **Luming** cannot directly generate complete design drafts or high-fide
 
 ## Layout Relationship Expressions
 
-<table>
-<tr>
-<td valign="middle"><img src="img/layout-vertical.svg" alt="A above B" width="82" height="80"></td>
-<td valign="middle"><code>A / B</code> means A is above B at the same hierarchical level. This is the most common arrangement in a plain HTML document.</td>
-</tr>
-</table>
-
-<table>
-<tr>
-<td valign="middle"><img src="img/layout-horizontal.svg" alt="A left of B" width="80" height="82"></td>
-<td valign="middle"><code>A + B</code> means A and B are on the same level, with A to the left and B to the right.</td>
-</tr>
-</table>
-
-<table>
-<tr>
-<td valign="middle"><img src="img/layout-contain.svg" alt="B contains A and C" width="82" height="82"></td>
-<td valign="middle"><code>B [ A / C ]</code> means B is the container for A and C. <code>[]</code> indicates a containment relationship.</td>
-</tr>
-</table>
-
-<table>
-<tr>
-<td valign="middle"><img src="img/layout-horizontal-vertical.svg" alt="A and B above C" width="82" height="80"></td>
-<td valign="middle"><code>A + B / C</code> means A is at the top-left, B at the top-right, and C is below A and B, all on the same hierarchical level.</td>
-</tr>
-</table>
-
-<table>
-<tr>
-<td valign="middle"><img src="img/layout-group.svg" alt="A left of B above C" width="80" height="82"></td>
-<td valign="middle"><code>A + (B / C)</code> means A is on the left, B is at the top, and C is at the bottom-right, all on the same level. <code>()</code> indicates forcing priority within the same level. That is, B and C are grouped together first, then this group is arranged horizontally with A.</td>
-</tr>
-</table>
+| Figure | Expression | Description |
+| --- | --- | --- |
+| ![A above B](img/layout-vertical.svg) | `A / B` | A is above B at the same hierarchical level. This is the most common arrangement in a plain HTML document. |
+| ![A left of B](img/layout-horizontal.svg) | `A + B` | A and B are on the same level, with A to the left and B to the right. |
+| ![B contains A and C](img/layout-contain.svg) | `B [ A / C ]` | B is the container for A and C. `[]` indicates a containment relationship. |
+| ![A and B above C](img/layout-horizontal-vertical.svg) | `A + B / C` | A is at the top-left, B at the top-right, and C is below A and B, all on the same hierarchical level. |
+| ![A left of B above C](img/layout-group.svg) | `A + (B / C)` | A is on the left, B is at the top, and C is at the bottom-right, all on the same level. `()` indicates forcing priority within the same level. That is, B and C are grouped together first, then this group is arranged horizontally with A. |
 
 Note: The `()` grouping symbol is a special one, implemented differently in various layout schemes. In flexbox layouts, or older in float layouts, an extra container element is needed to achieve the corresponding effect. In such cases, `()` is equivalent to an anonymous `[]`. For Grid layout, no extra container element is required; elements are arranged directly within the same level. According to **Luming**'s design philosophy, `()` is semantically defined as '**layout operation priority**' rather than directly mapping to an anonymous container or hierarchical relationship.
 
