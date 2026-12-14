@@ -172,7 +172,8 @@ function runGenerate(args: string[]): void {
             const samePath = process.platform === "win32"
                 ? inputPath.toLowerCase() === outputPath.toLowerCase()
                 : inputPath === outputPath;
-            if (samePath) {
+            const sameFile = fs.existsSync(outputPath) && isSameFile(inputPath, outputPath);
+            if (samePath || sameFile) {
                 throw new Error(`Output path must differ from input path: ${outputPath}`);
             }
         }
@@ -184,6 +185,20 @@ function runGenerate(args: string[]): void {
 
     if (reportDiagnostics(result.diagnostics)) {
         process.exitCode = 1;
+    }
+}
+
+/**
+ * True when two existing paths refer to the same file, including hard links and
+ * symbolic links (`realpath` alone cannot detect hard links).
+ */
+function isSameFile(left: string, right: string): boolean {
+    try {
+        const a = fs.statSync(left);
+        const b = fs.statSync(right);
+        return a.dev === b.dev && a.ino === b.ino;
+    } catch {
+        return false;
     }
 }
 

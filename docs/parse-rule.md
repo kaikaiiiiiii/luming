@@ -174,7 +174,9 @@ for stmt in structureStatements:
   3. `path.push(X)` → 递归 → `path.pop()`。
 
 **终止性**：取定义展开只发生在"裸引用且 X 不在 path"时，每次取定义使该分支的 path
-严格变长；书面嵌套是有限文本。因此展开必然终止。
+严格变长；书面嵌套是有限文本。因此展开必然终止。实现上另设 `path` 深度上限 1000 与
+展开节点预算 200000（`ExpandBudget`）：超限时压一条 `error` 诊断并截断展开
+（`minimalLayoutNode`），极端输入不会栈溢出或耗尽内存。
 
 ## 5. 样式（src/style.ts）
 

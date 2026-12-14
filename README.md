@@ -380,8 +380,8 @@ Compiles a document to HTML.
 
 - `-o, --output <path>`: output file; writes **stdout** when omitted, so `lum g` works as a
   pipe filter inside other programs (for example as a Markdown component). `-o` must not
-  resolve to the same file as `-i`; the command refuses to run rather than overwrite the
-  source document.
+  resolve to the same file as `-i` (including hard links and symbolic links); the command
+  refuses to run rather than overwrite the source document.
 
 - `--pure`: pure mode. Visual mode is the default.
 
@@ -457,10 +457,10 @@ A structure line that cannot be parsed is reported as an `error` (that line is s
 an unrecognized style token is a `warning` (that token is dropped), so scripts can decide
 whether the output is complete.
 
-Expansion and nesting depth have implementation limits (currently 200000 expanded nodes and
-a nesting depth of 1000). Exceeding them produces an `error` diagnostic and truncates the
-expansion / skips the line instead of exhausting memory or crashing; the exact limits are
-implementation details and may change between versions.
+Expansion and nesting depth have implementation limits (currently an expansion depth of 1000,
+200000 expanded nodes, and a nesting depth of 1000). Exceeding them produces an `error`
+diagnostic and truncates the expansion / skips the line instead of exhausting memory or
+crashing; the exact limits are implementation details and may change between versions.
 
 # Integration Roadmap
 

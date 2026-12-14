@@ -160,3 +160,42 @@ test("diagnostics escape terminal control characters", () => {
     assert.ok(result.stderr.includes("\\u0007"));
     assert.ok(!result.stderr.includes("\u001b"));
 });
+
+test("g refuses to overwrite its input through a hard link", (t) => {
+    const dir = tmpdir("luming-hardlink-");
+    const input = path.join(dir, "page.luming");
+    const link = path.join(dir, "page.html");
+    try {
+        fs.writeFileSync(input, INPUT, "utf8");
+        try {
+            fs.linkSync(input, link);
+        } catch {
+            t.skip("hard links are not supported on this filesystem");
+            return;
+        }
+        const result = run(["g", "-i", input, "-o", link]);
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /Output path must differ from input path/);
+        assert.equal(fs.readFileSync(input, "utf8"), INPUT);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test("g --pure emits the exact documented fragment", () => {
+    const result = run(["g", "--pure"], { input: "A / B" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+        result.stdout,
+        '<div class="luming-page"><div style="display: flex; flex-direction: column;"><div></div><div></div></div></div>\n'
+    );
+});
+
+test("g --pure emits exactly the styles the author wrote", () => {
+    const result = run(["g", "--pure"], { input: "A: bg #fda; 70;" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+        result.stdout,
+        '<div class="luming-page"><div style="background-color: #fda; width: 70%;"></div></div>\n'
+    );
+});

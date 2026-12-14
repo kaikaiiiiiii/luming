@@ -181,7 +181,9 @@ where `path` is the ancestor chain (a stack of template names):
 
 **Termination**: definition lookup and expansion happen only for a bare reference whose X is not in path, and
 each definition fetch makes that branch's path strictly longer; written nesting is finite text. Expansion
-therefore necessarily terminates.
+therefore necessarily terminates. The implementation additionally enforces a `path` depth limit of 1000 and
+an expansion node budget of 200000 (`ExpandBudget`): exceeding either emits one `error` diagnostic and
+truncates expansion (`minimalLayoutNode`), so extreme input neither overflows the stack nor exhausts memory.
 
 ## 5. Styles (src/style.ts)
 

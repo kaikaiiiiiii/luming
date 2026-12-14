@@ -15,8 +15,10 @@ import {
 interface ExpandBudget {
     nodes: number;
     maxNodes: number;
+    maxDepth: number;
     exceeded: boolean;
     reported: boolean;
+    depthReported: boolean;
 }
 
 /**
@@ -25,6 +27,13 @@ interface ExpandBudget {
  * of legal input can exhaust the heap.
  */
 const DEFAULT_MAX_NODES = 200_000;
+
+/**
+ * Maximum ancestor-chain depth for one expansion. The parser already caps
+ * written nesting, but a chain of single-reference lines (`X0 [X1]`,
+ * `X1 [X2]`, ...) grows only the runtime path, so it needs its own limit.
+ */
+const DEFAULT_MAX_DEPTH = 1000;
 
 function getTemplate(
     document: ParsedDocument,
@@ -166,6 +175,19 @@ function expandExpr(
     if (budget.exceeded) {
         return minimalLayoutNode(expression, document, diagnostics);
     }
+    if (path.length > budget.maxDepth) {
+        budget.exceeded = true;
+        if (!budget.depthReported) {
+            budget.depthReported = true;
+            diagnostics.push({
+                level: "error",
+                message:
+                    `Document expansion exceeded depth ${budget.maxDepth}; ` +
+                    "expansion was truncated (possible runaway nesting)",
+            });
+        }
+        return minimalLayoutNode(expression, document, diagnostics);
+    }
     budget.nodes += 1;
     if (budget.nodes > budget.maxNodes) {
         budget.exceeded = true;
@@ -300,8 +322,10 @@ export function compile(
     const budget: ExpandBudget = {
         nodes: 0,
         maxNodes: DEFAULT_MAX_NODES,
+        maxDepth: DEFAULT_MAX_DEPTH,
         exceeded: false,
         reported: false,
+        depthReported: false,
     };
 
     const compileResult: CompileResult = {

@@ -129,3 +129,16 @@ test("expansion budget truncates runaway documents with an error diagnostic", ()
         "expected an expansion-budget error"
     );
 });
+
+test("expansion depth is capped with a diagnostic instead of a stack overflow", () => {
+    const lines = [];
+    for (let i = 0; i < 5000; i += 1) {
+        lines.push(`X${i} [ X${i + 1} ]`);
+    }
+    const result = compile(lines.join("\n"));
+    assert.ok(
+        result.diagnostics.some((d) => d.level === "error" && /depth 1000/.test(d.message)),
+        "expected an expansion-depth error diagnostic"
+    );
+    assert.ok(result.page, "the page should still be produced with a truncated chain");
+});

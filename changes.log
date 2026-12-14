@@ -9,6 +9,21 @@
 
 ---------------------------------------------------------------------
 
+## 2026-12-14
+
+* [工具] 第二轮评审修复：
+  * 展开深度上限 1000：跨行引用链超限时压 `error` 诊断并截断，不再因
+    `RangeError: Maximum call stack size exceeded` 崩溃（B1）。
+  * `-o` 与 `-i` 的同文件保护增加文件身份检查（`dev` + `ino`），硬链接/符号链接
+    指向源文件时同样拒绝执行（B2）。
+  * 新增 `tests/package.test.js`：`npm pack` → 临时安装 → 用安装后的 CLI 校验
+    `--version`、`g --pure`、`-i/-o` 与 `skill install` 的精确输出；`tests/cli.test.js`
+    补 `g --pure` 精确输出用例（B4）。
+  * 测试：93 项单测（新增 5 项）+ 17 项矩阵。
+  * `changes.log` 按最终事实改写（CLI-only 包形态、verify 实际检查项），删除已被
+    同一提交推翻的描述（B5）。
+  * README（中英）补充展开深度上限与 `-o` 同文件（含硬链接/符号链接）说明。
+
 ## 2026-12-13
 
 * [工具] 评审后续修复（纯实现缺陷，不改语言语义）：
@@ -20,11 +35,11 @@
   * 渲染：`renderPreviewHtml` 改为 `renderPageHtml` 的薄包装（单一渲染实现，测试改测生产路径）；
     `g` 的视觉模式恢复层级色与 `+` 组等分宽度；`--pure --html` 不再输出空 `<style>`。
   * CLI：`-o` 与 `-i` 指向同一路径时拒绝覆盖源文件。
-  * 打包：`types` 指向 `dist/index.d.ts`，删除根 `index.d.ts`；消费方在 node16/bundler 下
-    类型检查通过。
+  * 打包：改为 **CLI-only**：无 `main` / `types`，根 `index.ts` / `index.d.ts` 已删除；
+    `lum` 只通过 `bin` 暴露（不再提供编程 API）。
   * playground：模板的样式分界扫描与 parser 一致（成对括号属于值）。
   * skill：`skill/SKILL.md` 的示例去掉非法 `#` 注释，新增"全部示例可编译"用例。
-  * 测试：88 项单测 + 17 项语义矩阵（脚本动态打印实际用例数）；补充转义、同名主体、
+  * 测试：当时 88 项单测（后续增至 93 项）+ 17 项语义矩阵（脚本动态打印实际用例数）；补充转义、同名主体、
     展开预算、嵌套深度、`-o` 同路径、控制字符用例。
   * 文档：`docs/parse-rule.md` §1/§7 与 `docs/rule-explains.md` 的单页/矩阵口径；
     `AGENTS.md` 矩阵计数与仓库结构。
@@ -49,9 +64,8 @@
 * [工具] 评审后续：D6 `--path` 越界提示、本地一致性检查、文档同步：
   * `skill install/remove --path` 解析到项目根之外时在 stderr 打印 warning（仍按给定
     路径执行）；补 CLI 用例；README（中英）说明。
-  * 新增 `npm run verify`（`scripts/verify.js`，不依赖 GitHub Actions）：typecheck、
-    测试、矩阵用例数、playground 与示例可重生成、打包消费方 node16/bundler 类型检查、
-    包入口形态、docs 英文版齐全。
+  * 新增 `npm run verify`（`scripts/verify.js`，不依赖 GitHub Actions）：clean、typecheck、
+    测试、矩阵用例数、playground 与示例可重生成、CLI-only 包入口、docs 英文版齐全。
   * README（中英）去掉“组件骨架”措辞，改为“页面结构参考”；`generate` 仅作为 `g` 的
     别名保留，文档只写 `g`。
   * `docs/known-gaps.md` / `.en.md` 同步（skill 边界决定、生成器移除、验证方式）；
