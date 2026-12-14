@@ -47,16 +47,16 @@ function getTemplate(
 /**
  * Content resolution for a container occurrence (position has written interior):
  * a declaration from a LATER line overrides the written interior (cross-line
- * override may reach into a scene line); otherwise the written interior applies
+ * override may reach into a unit line); otherwise the written interior applies
  * as written (same-line declarations are parallel and never override it).
  */
 function resolveContainerContent(
     name: string,
     written: ExpressionNode,
-    sceneLine: number,
+    unitLine: number,
     document: ParsedDocument
 ): ExpressionNode {
-    const later = lastDeclarationAfter(name, sceneLine, document);
+    const later = lastDeclarationAfter(name, unitLine, document);
     return later ? later.content : written;
 }
 
@@ -67,10 +67,10 @@ function resolveContainerContent(
  */
 function resolveBareContent(
     name: string,
-    sceneLine: number,
+    unitLine: number,
     document: ParsedDocument
 ): ExpressionNode | null {
-    const later = lastDeclarationAfter(name, sceneLine, document);
+    const later = lastDeclarationAfter(name, unitLine, document);
     if (later) {
         return later.content;
     }
@@ -79,7 +79,7 @@ function resolveBareContent(
         return null;
     }
     const earlier = template.interiorDeclarations.filter(
-        (declaration) => declaration.line < sceneLine
+        (declaration) => declaration.line < unitLine
     );
     if (earlier.length > 0) {
         return earlier[earlier.length - 1].content;
@@ -89,7 +89,7 @@ function resolveBareContent(
 
 function lastDeclarationAfter(
     name: string,
-    sceneLine: number,
+    unitLine: number,
     document: ParsedDocument
 ): { content: ExpressionNode } | null {
     const template = getTemplate(document, name);
@@ -97,7 +97,7 @@ function lastDeclarationAfter(
         return null;
     }
     const later = template.interiorDeclarations.filter(
-        (declaration) => declaration.line > sceneLine
+        (declaration) => declaration.line > unitLine
     );
     if (later.length > 0) {
         return later[later.length - 1];
@@ -166,7 +166,7 @@ function minimalLayoutNode(
 
 function expandExpr(
     expression: ExpressionNode,
-    sceneLine: number,
+    unitLine: number,
     document: ParsedDocument,
     diagnostics: Diagnostic[],
     path: string[],
@@ -207,7 +207,7 @@ function expandExpr(
             kind: "group",
             direction: expression.direction,
             children: expression.children.map((child) =>
-                expandExpr(child, sceneLine, document, diagnostics, path, budget)
+                expandExpr(child, unitLine, document, diagnostics, path, budget)
             ),
         };
     }
@@ -217,12 +217,12 @@ function expandExpr(
         const content = resolveContainerContent(
             expression.name,
             expression.content,
-            sceneLine,
+            unitLine,
             document
         );
         path.push(expression.name);
         node.content = content
-            ? expandExpr(content, sceneLine, document, diagnostics, path, budget)
+            ? expandExpr(content, unitLine, document, diagnostics, path, budget)
             : null;
         path.pop();
         return { kind: "entity", node };
@@ -233,10 +233,10 @@ function expandExpr(
         return { kind: "entity", node: makeTerminus(expression.name, document) };
     }
     const node = makeNode(expression.name, expression.inlineStyles, document, diagnostics);
-    const content = resolveBareContent(expression.name, sceneLine, document);
+    const content = resolveBareContent(expression.name, unitLine, document);
     path.push(expression.name);
     node.content = content
-        ? expandExpr(content, sceneLine, document, diagnostics, path, budget)
+        ? expandExpr(content, unitLine, document, diagnostics, path, budget)
         : null;
     path.pop();
     return { kind: "entity", node };

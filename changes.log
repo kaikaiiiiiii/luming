@@ -23,6 +23,19 @@
   * `changes.log` 按最终事实改写（CLI-only 包形态、verify 实际检查项），删除已被
     同一提交推翻的描述（B5）。
   * README（中英）补充展开深度上限与 `-o` 同文件（含硬链接/符号链接）说明。
+* [工具] 第三批修正（2026-12-14 评审遗留项）：
+  * renderer 清洗样式值中的 C0/C1 控制字符（ESC 等不再进入 stdout/HTML），
+    diagnostics 文本同样清洗；补 renderer 与 CLI 用例。
+  * `docs/parse-rule` 的 `CompileResult` 字段与 `expandExpr` 签名、`rule-explains`
+    的“场景”措辞、`design-notes` 对已删除 `ToCorrect.md` 的死引用修正（中英同步）。
+  * `AGENTS.md` 文档地图补全 `img/`、`tests/`、`scripts/verify.js`、
+    `scripts/deploy-gh-pages.js`、`scripts/playground-template.html`、`playground.html`、
+    `package.json` / `LICENSE`；`.gitignore` 增加 `.gh-pages-tmp/`。
+  * `compile.ts` 与 playground 模板删除 `scene` 命名（`sceneLine`/`sceneLines`/
+    `isSceneLine` → `unitLine`/`unitLines`/`isUnitLine`），重生成 `playground.html`。
+  * playground `styleSegments` 按括号深度切分（`url(data:…;base64,…)` 不再被拆段），
+    新增 `tests/playground.test.js` parity 用例。
+  * 测试：97 项单测 + 17 项矩阵。
 
 ## 2026-12-13
 

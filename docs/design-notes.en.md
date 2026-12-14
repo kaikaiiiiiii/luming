@@ -392,10 +392,11 @@ The formal draft of the "Luming v1 Recursive Expansion Rules" (L14036-14199):
    - **Ruled (in line with the P direction)**: the check target is the **bare child node** (one that
      needs the template's default child structure); a position with written content is rendered as
      written and is not checked. `A[A[A]]` is three levels.
-2. **"Scene" division in the constraint model**: when both `Main [ A ]` and `Other / Main [ B ]` survive,
+2. **"Scene" division in the constraint model (historical)**: when both `Main [ A ]` and `Other / Main [ B ]` survive,
    does Main render once (with B as its child, the latter line overriding) or as one instance in each of
    the two positions? The ordering of "parentless entities" and the choice of entry file in generation
-   mode are still undecided (corresponds to ToCorrect.md #10).
+   mode were once undecided. The "scene" concept was retired on 2026-11-02, the `scenes` field was removed
+   on 2026-12-13, and generation mode has been removed, so this item no longer applies.
 3. **The exact granularity of override**: `B [ A ]` followed by `B / C` (the new line writes no `[]`) —
    does B's child structure keep A? Under the constraint model the tendency is to keep it (the second
    line declares only a same-level relation); this needs to be written as an explicit clause.
@@ -413,4 +414,4 @@ The formal draft of the "Luming v1 Recursive Expansion Rules" (L14036-14199):
 7. **v0.2 content ownership**: per the discussion, the `type`/`content` modifiers should belong to v1,
    but the README still marks them as a v0.2 TODO; this needs to be aligned.
 8. **Completing the name rules**: reserved words (whether `bg`/`tab`/`card`/`label` may be entity names)
-   and case sensitivity — undecided in the discussion (the ToCorrect.md appendix also mentions this).
+   and case sensitivity — undecided in the discussion.

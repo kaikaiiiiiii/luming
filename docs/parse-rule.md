@@ -16,7 +16,7 @@
 ParsedDocument { statements, templates, templateOrder, diagnostics }
   │ compile()                            src/compile.ts
   ▼
-CompileResult { page, unitLineNumbers, diagnostics }
+CompileResult { mode, document, page, unitLineNumbers, diagnostics }
   │ renderPageHtml() / renderPreviewHtml()
   ▼
 预览 HTML（单文件）
@@ -155,7 +155,7 @@ for stmt in structureStatements:
 
 ## 4. compile：展开与递归截断（expandExpr）
 
-对每个顶层单元，从其 `expression` 自顶向下 `expandExpr(expression, unitLine, path, seq)`，
+对每个顶层单元，从其 `expression` 自顶向下 `expandExpr(expression, unitLine, document, diagnostics, path, budget)`，
 `path` 是祖先链（模板名栈）：
 
 * **group** → `RuntimeLayoutGroup`，children 递归。

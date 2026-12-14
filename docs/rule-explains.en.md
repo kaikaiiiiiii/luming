@@ -47,7 +47,7 @@ priority over entity-level styles, because styles are per-property local modific
 ## The equivalence boundary between a single line and split lines
 
 When there are no multiple interior declarations for the same entity, a long single-line expression and the same expression split across lines are strictly equivalent
-(they produce the same declaration set and the same scene). When multiple declarations exist, the two may differ:
+(they produce the same declaration set and the same page). When multiple declarations exist, the two may differ:
 
 ```
 A[A[A]]          ≡  A[A]

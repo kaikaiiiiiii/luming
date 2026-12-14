@@ -199,3 +199,9 @@ test("g --pure emits exactly the styles the author wrote", () => {
         '<div class="luming-page"><div style="background-color: #fda; width: 70%;"></div></div>\n'
     );
 });
+
+test("g strips control characters from style values on stdout", () => {
+    const result = run(["g"], { input: "A: bg x\u001bPq#0#1\u001b\\" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(!result.stdout.includes("\u001b"), "raw ESC must not reach stdout");
+});

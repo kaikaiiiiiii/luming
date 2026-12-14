@@ -121,3 +121,12 @@ test("renderPreviewHtml delegates to the single page renderer", () => {
     assert.ok(html.includes('<div class="luming-page">'));
     assert.ok(!html.includes("luming-scene"));
 });
+
+test("control characters in style values are stripped from output", () => {
+    const source = "A: bg x\u001bPq#0#1\u001b\\\u009b";
+    for (const options of [{}, { pure: true }, { fullDocument: true }]) {
+        const html = renderPageHtml(compile(source), options);
+        assert.ok(!html.includes("\u001b"), JSON.stringify(options));
+        assert.ok(!/[\u007f-\u009f]/.test(html), JSON.stringify(options));
+    }
+});

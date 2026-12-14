@@ -25,7 +25,14 @@
 | `skill/SKILL.md` | 写给 agent 的领域知识（速查、调试），`lum skill install` 安装的就是它 |
 | `changes.log` | 变动记录：`[语法]` / `[工具]` 两类，最新在上 |
 | `examples/` | `.luming` 输入与视觉模式预览产物 |
+| `img/` | README 配图（SVG） |
+| `tests/` | `*.test.js` 与 `semantics-matrix.js`（`npm test`） |
 | `scripts/build-playground.js` | 由模板 + `dist` 生成 `playground.html`（单文件可交互预览页） |
+| `scripts/playground-template.html` | playground 的模板（构建时内联 `dist` 模块） |
+| `scripts/verify.js` | 本地一致性检查（`npm run verify`） |
+| `scripts/deploy-gh-pages.js` | 将 `playground.html` 同步到 gh-pages 并推送 |
+| `playground.html` | 单文件交互预览页（构建产物，已入库） |
+| `package.json` / `LICENSE` | npm 包清单与许可证 |
 | `ChatGPT-Luming_Lang_Design_Discuss.md` | 最初的需求与头脑风暴存档，历史资料、不维护 |
 
 `docs/` 下每份文档都有对应的 `*.en.md` 英文版：内容与中文版同步，以中文版为准。

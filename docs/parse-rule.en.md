@@ -17,7 +17,7 @@
 ParsedDocument { statements, templates, templateOrder, diagnostics }
   │ compile()                            src/compile.ts
   ▼
-CompileResult { page, unitLineNumbers, diagnostics }
+CompileResult { mode, document, page, unitLineNumbers, diagnostics }
   │ renderPageHtml() / renderPreviewHtml()
   ▼
 preview HTML (single file)
@@ -161,7 +161,7 @@ followed by List arranged vertically; the output is not split into multiple outp
 
 ## 4. compile: expansion and recursive truncation (expandExpr)
 
-For each top-level unit, `expandExpr(expression, unitLine, path, seq)` runs top-down from its `expression`,
+For each top-level unit, `expandExpr(expression, unitLine, document, diagnostics, path, budget)` runs top-down from its `expression`,
 where `path` is the ancestor chain (a stack of template names):
 
 * **group** → `RuntimeLayoutGroup`, with children recursed.

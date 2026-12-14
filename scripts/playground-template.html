@@ -207,8 +207,15 @@
     function styleSegments(source, start, end) {
         var segs = [];
         var segStart = start;
+        var depth = 0;
         for (var i = start; i <= end; i += 1) {
-            if (i === end || source[i] === ";") {
+            var ch = i < end ? source[i] : "";
+            if (ch === "(") {
+                depth += 1;
+            } else if (ch === ")") {
+                depth = Math.max(0, depth - 1);
+            }
+            if (i === end || (ch === ";" && depth === 0)) {
                 var text = source.slice(segStart, i);
                 if (text.trim()) segs.push({ text: text, start: segStart, end: i });
                 segStart = i + 1;
@@ -225,8 +232,8 @@
     /* 逐行高亮上下文：顶层单元行、每行容器声明（含 dead 标记）、样式行死属性 */
     function buildContext(result) {
         var doc = result.document;
-        var sceneLines = {};
-        result.unitLineNumbers.forEach(function (line) { sceneLines[line] = true; });
+        var unitLines = {};
+        result.unitLineNumbers.forEach(function (line) { unitLines[line] = true; });
 
         var maxDeclLine = {};
         Object.keys(doc.templates).forEach(function (name) {
@@ -277,7 +284,7 @@
             Object.keys(keys).forEach(function (key) { acc[key] = true; });
         }
 
-        return { sceneLines: sceneLines, containersByLine: containersByLine, styleLines: styleLines };
+        return { unitLines: unitLines, containersByLine: containersByLine, styleLines: styleLines };
     }
 
     function emitStyleSegments(source, start, end, deadKeys) {
@@ -346,7 +353,7 @@
 
         var isStructureLine = Object.prototype.hasOwnProperty.call(ctx.containersByLine, lineNumber);
         var styleInfo = ctx.styleLines[lineNumber];
-        var isSceneLine = !!ctx.sceneLines[lineNumber];
+        var isUnitLine = !!ctx.unitLines[lineNumber];
 
         var html = "";
         var structureStart = 0;
@@ -372,7 +379,7 @@
 
         var containersList = ctx.containersByLine[lineNumber] || [];
         var allDead = containersList.length > 0 && containersList.every(function (c) { return c.dead; });
-        var wholeDead = !isSceneLine && !leadingAnchor && (containersList.length === 0 || allDead);
+        var wholeDead = !isUnitLine && !leadingAnchor && (containersList.length === 0 || allDead);
 
         if (wholeDead) {
             return span("dead", line);

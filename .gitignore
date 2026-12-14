@@ -145,3 +145,6 @@ vite.config.ts.timestamp-*
 
 # Session/workflow artifacts
 .omo/
+
+# gh-pages deploy worktree (scripts/deploy-gh-pages.js)
+.gh-pages-tmp/

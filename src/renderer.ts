@@ -25,8 +25,18 @@ function styleRecordToInline(styles: Record<string, string>): string {
     // a `"` would otherwise close `style="..."` and allow attribute/element
     // injection. HTML entity decoding restores the exact CSS value.
     return entries
-        .map(([key, value]) => `${escapeHtml(key)}: ${escapeHtml(value)};`)
+        .map(([key, value]) => `${escapeHtml(key)}: ${escapeHtml(sanitizeStyleValue(value))};`)
         .join(" ");
+}
+
+/** C0/C1 control characters (except CSS whitespace) are replaced so raw ESC
+ *  sequences can never reach the terminal or the generated HTML byte stream. */
+function sanitizeStyleValue(value: string): string {
+    return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, " ");
+}
+
+function stripControlChars(value: string): string {
+    return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
 }
 
 function escapeHtml(value: string): string {
@@ -90,7 +100,7 @@ export function renderPreviewHtml(result: CompileResult): string {
 
 function renderDiagnosticItems(diagnostics: Diagnostic[]): string {
     return diagnostics
-        .map((d) => `<li>[${d.level}] ${escapeHtml(d.message)}</li>`)
+        .map((d) => `<li>[${d.level}] ${escapeHtml(stripControlChars(d.message))}</li>`)
         .join("");
 }
 
