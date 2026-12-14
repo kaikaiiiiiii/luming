@@ -137,13 +137,13 @@ Although **Luming** cannot directly generate complete design drafts or high-fide
 
 ## Layout Relationship Expressions
 
-| Figure | Expression | Description |
-| --- | --- | --- |
-| ![A above B](img/layout-vertical.svg) | `A / B` | A is above B at the same hierarchical level. This is the most common arrangement in a plain HTML document. |
-| ![A left of B](img/layout-horizontal.svg) | `A + B` | A and B are on the same level, with A to the left and B to the right. |
-| ![B contains A and C](img/layout-contain.svg) | `B [ A / C ]` | B is the container for A and C. `[]` indicates a containment relationship. |
-| ![A and B above C](img/layout-horizontal-vertical.svg) | `A + B / C` | A is at the top-left, B at the top-right, and C is below A and B, all on the same hierarchical level. |
-| ![A left of B above C](img/layout-group.svg) | `A + (B / C)` | A is on the left, B is at the top, and C is at the bottom-right, all on the same level. `()` indicates forcing priority within the same level. That is, B and C are grouped together first, then this group is arranged horizontally with A. |
+| Figure | Description |
+| --- | --- |
+| ![A above B](img/layout-vertical.svg) | `A / B` means A is above B at the same hierarchical level. This is the most common arrangement in a plain HTML document. |
+| ![A left of B](img/layout-horizontal.svg) | `A + B` means A and B are on the same level, with A to the left and B to the right. |
+| ![B contains A and C](img/layout-contain.svg) | `B [ A / C ]` means B is the container for A and C. `[]` indicates a containment relationship. |
+| ![A and B above C](img/layout-horizontal-vertical.svg) | `A + B / C` means A is at the top-left, B at the top-right, and C is below A and B, all on the same hierarchical level. |
+| ![A left of B above C](img/layout-group.svg) | `A + (B / C)` means A is on the left, B is at the top, and C is at the bottom-right, all on the same level. `()` indicates forcing priority within the same level. That is, B and C are grouped together first, then this group is arranged horizontally with A. |
 
 Note: The `()` grouping symbol is a special one, implemented differently in various layout schemes. In flexbox layouts, or older in float layouts, an extra container element is needed to achieve the corresponding effect. In such cases, `()` is equivalent to an anonymous `[]`. For Grid layout, no extra container element is required; elements are arranged directly within the same level. According to **Luming**'s design philosophy, `()` is semantically defined as '**layout operation priority**' rather than directly mapping to an anonymous container or hierarchical relationship.
 
