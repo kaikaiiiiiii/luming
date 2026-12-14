@@ -1,13 +1,14 @@
 ---
 name: luming
-description: "Write, review, and debug Luming (.luming) page-structure files and understand their HTML output. Also use when a page-layout or UI discussion contains Luming syntax (a fenced luming block, A / B, B [ ... ], entity style lines), even without a .luming file — the user is expressing layout intent."
+description: "Write, review, and debug Luming (.luming) page-structure files and understand their rendered structure. Also use when a page-layout or UI discussion contains Luming syntax (a fenced luming block, A / B, B [ ... ], entity style lines), even without a .luming file — the user is expressing layout intent. 中文触发：按这个布局、用 luming 表达、结构是这样、页面骨架是、页面布局；出现 Luming 语法时加载。"
 ---
 
 # Luming (.luming) authoring guide
 
 Luming is a small text DSL that describes **static page structure** — boxes, containment,
 layout order, and light styling. One `.luming` file is exactly one page. This skill covers the
-language itself.
+language itself. Concrete HTML mapping and default styles are project-document concerns
+(parse-rule/style docs), not part of this skill.
 
 There are no variables, loops, data binding, events, selectors, or runtime. If a task needs
 those, express only the structure in Luming and handle behavior in the surrounding code.
@@ -66,6 +67,7 @@ DOM conversion; discuss or implement according to the conversation.
   case-sensitive and compared by exact code point (no Unicode normalization). Combining marks,
   Hangul jamo, other writing systems, full-width letters/digits, punctuation and emoji are not
   allowed. Examples: `Header`, `Form1`, `页头`, `ページ`, `데이터`, `ー`, `_under_score`.
+  A lone `ー` is legal but poor for readable logs/diagnostics; prefer meaningful names.
 - Multi-line composition is the recommended style. All lines of one file are merged before
   rendering, so later lines may reference or refine entities defined earlier:
 
@@ -83,14 +85,16 @@ DOM conversion; discuss or implement according to the conversation.
   (`List [A: bg red; B: bg blue;]`). A `;` inside parentheses or quotes is part of the value
   (`content "a;b"`, `url(data:image/png;base64,…)`).
   - `bg <color>` → `background-color`; `rd <n>` → `border-radius` (bare number gets `px`);
-  - `tab` / `card` / `label` → preset CSS classes;
-  - a bare number or percentage → width (`70` → `width: 70%`);
+  - `tab` / `card` / `label` → preset style bundles (they expand to concrete CSS properties,
+    not class names; see the project's style docs);
+  - a bare number or percentage → width (`70` → `width: 70%`, `70%` → `width: 70%`);
   - any `css-property value` pair passes through, e.g. `border 1px solid #999`;
   - paired parentheses inside a value are part of the value: `bg rgba(0,0,0,.5)`,
     `width calc(100% - 20px)`, `background url(https://…)`.
 - Inline style anchor binds to the occurrence it follows:
-  `List [Item: bg #99f; Item Item]` styles only the first Item; a separate
-  `Item: bg #f99;` line styles the remaining copies.
+  `List [Item: bg #99f; Item Item]` gives the first Item an inline style; a separate
+  `Item: bg #f99;` line sets the entity-level style for all Items, and the first Item's
+  inline style wins.
 
 ## Semantics that commonly surprise
 
@@ -128,7 +132,16 @@ DOM conversion; discuss or implement according to the conversation.
 7. **Top-level line order matters for unit selection**, but the rule is deliberately plain:
    the first line placing an unplaced entity starts a top-level unit; a later multi-entity
    line whose entities are all placed replaces the most recent unit sharing an entity.
-   Avoid depending on subtle line-order effects — write one clear layout line per page.
+   Avoid depending on subtle line-order effects — write one clear layout line per page:
+
+   ```luming
+   Header / Main / Footer
+   Main [ Tabs / Content ]
+   Content [ Form / Preview ]
+   ```
+
+   This makes Header/Main/Footer one unit; the later lines only declare interiors. Do not
+   rely on `A / B` followed by `C / A`, which appends a second unit and renders A twice.
 
 ## Recommended workflow
 
@@ -149,7 +162,7 @@ output is incomplete.
 | `Unexpected token …` / `Expected … found EOF` | unbalanced `[]`/`()` or missing top-level `+` | balance brackets; use `+` between top-level siblings |
 | `Unsupported style token: X` | unknown shorthand or malformed value | use `bg`/`rd`/preset/width number, or `css-property value` |
 | `X 的内部结构被声明 N 次 …` (warning) | the same entity interior is declared multiple lines | keep one definition; later line wins |
-| a `/` inside a style value | `font 12px/1.5` style shorthand is not supported | wrap in parentheses where possible or avoid that shorthand |
+| a `/` inside a style value | `font 12px/1.5` shorthand is not supported | avoid the `font` shorthand; write `font-size 12px; line-height 1.5;` separately (and `font-family` when needed) |
 | two copies of an entity in the output | partially overlapping top-level relation lines | write the page as one clear layout line per unit |
 
 ## Minimal complete example
@@ -163,8 +176,8 @@ Tabs: label;
 Form: rd 4;
 ```
 
-This renders: Header on top; Sidebar left of Main; Main contains Tabs above Content;
-Content contains Form above Preview; Footer at the bottom. `Content` is defined on the
+This renders: Header on top; Sidebar left of Main; Main contains Tabs and Content (Tabs above
+Content); Content contains Form above Preview; Footer at the bottom. `Content` is defined on the
 second line and used on the first — forward references are fine because parsing completes
 before rendering.
 

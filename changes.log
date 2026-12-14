@@ -40,6 +40,12 @@
 * [工具] skill 收敛为纯语法知识：移除 CLI 命令、安装、退出码与编译说明；CLI 用法统一见
   README §使用，skill 只负责语法与对话中的 Luming 识别。frontmatter `description` 补充
   中英双语触发词（按这个布局、用 luming 表达、结构是这样、页面骨架是、页面布局）。
+* [工具] 修正 `/` 样式诊断建议：括号不能绕过（`font (12px/1.5)` 只是非法 CSS 值），
+  应拆成 `font-size 12px; line-height 1.5;`（必要时加 `font-family`）；skill、parse-rule、
+  style 文档同步。
+* [工具] skill 文案修正：`description` 收敛为 "rendered structure"；补充 preset 展开为
+  具体 CSS 的说明、`70%` 宽度示例、顶层行序正反例、minimal example 的 Main 措辞，以及
+  单独 `ー` 可读性提示。
 
 ## 2026-12-14
 

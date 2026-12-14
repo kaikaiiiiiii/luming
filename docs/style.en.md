@@ -58,4 +58,4 @@ The three preset classes `tab` / `card` / `label` expand into concrete CSS prope
 The values of `bg`, `rd`, and any CSS property can all contain **paired parentheses**, for example
 `box-shadow 0 0 2px rgba(0, 0, 0, 0.2)`, `width calc(100% - 20px)`,
 `background url(https://example.com/a.png)`. A `/`, `;`, or `+` inside the parentheses is not treated as a structure operator;
-outside the parentheses, `/` and the like are still structure operators (`font 12px/1.5` cannot be written for now, see `docs/parse-rule.en.md` §8).
+outside the parentheses, `/` and the like are still structure operators (`font 12px/1.5` cannot be written for now, see `docs/parse-rule.en.md` §8; write `font-size 12px; line-height 1.5;` instead).

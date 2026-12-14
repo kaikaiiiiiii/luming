@@ -284,9 +284,10 @@ currently pass; the case count is printed dynamically by the script from the num
   equal) — currently handled as a new top-level unit (C/A is appended as a new unit), so A is rendered twice.
   To be decided in a later version (whole-line replacement or coexistence).
 * **A `/` outside parentheses is still a structure operator**: CSS shorthands such as `font 12px/1.5 Arial`
-  cannot be written directly yet (a `/` inside parentheses is unaffected); when a style value contains unpaired
-  parentheses the boundary cannot be inferred, so a warning is reported for a meaningless token (or a
-  structure-line error is triggered).
+  cannot be written directly; do not wrap them in parentheses — `font (12px/1.5)` just produces the invalid
+  CSS value `(12px/1.5)`. Split it into `font-size 12px; line-height 1.5;` (plus `font-family` when needed).
+  A `/` inside parentheses is unaffected; when a style value contains unpaired parentheses the boundary
+  cannot be inferred, so a warning is reported for a meaningless token (or a structure-line error is triggered).
 * **The boundary between inline styles and sibling entities** is terminated by `;`: a style block is
   `:` followed by one or more `<style>;`, and content after `;` is structure; structure must not end
   with `;` (otherwise it becomes a style token).
