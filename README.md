@@ -70,9 +70,10 @@ Beyond the structure, we can also add style modifiers for each entity, such as M
 
 Although **Luming** cannot directly generate complete design drafts or high-fidelity prototypes, or produce fully functional front-end code, its goal is to provide **a tool for quickly expressing and iterating on web interface structures**, helping developers rapidly prototype and build usable page-structure references, which is particularly useful in Vibe Coding.
 
-# Syntax v0.1
+# Syntax v0.1.1
 
-> **v0.1 is finalized.** This chapter is the normative syntax description. The
+> **v0.1 semantics are finalized; the current syntax version is v0.1.1** (multilingual Unicode names +
+> style-block `;` revision). This chapter is the normative syntax description. The
 > implementation-level documentation of parsing, merging, and expansion semantics
 > is in [docs/parse-rule.en.md](docs/parse-rule.en.md) (described after the actual
 > interpreter); the design-decision trail is in [docs/design-notes.en.md](docs/design-notes.en.md).
@@ -81,13 +82,15 @@ Although **Luming** cannot directly generate complete design drafts or high-fide
 
 ## Entity Names
 
-- Entities are defined by names, which must start with a letter and can contain letters, numbers, and underscores (ASCII Latin letters only; Unicode characters such as CJK are not supported). Multiple entities are separated by newlines or relationship operators (`/`, `+`, `[]`); spaces only separate sibling entities inside `[]` (where `+` may be omitted), so separating top-level entities with spaces is a syntax error. For example:
+- Entities are defined by names. Allowed characters: ASCII Latin letters; Han, Hiragana, Katakana (precomposed single code points); precomposed Hangul syllables; `_`; `ー`. The first character cannot be an ASCII digit (`_` and `ー` may start a name); later characters may also include ASCII digits. Names are compared by exact code point and are case-sensitive (no Unicode normalization). Combining marks (e.g. `か` + a voicing mark), other writing systems, full-width letters/digits, punctuation and emoji are not allowed. Multiple entities are separated by newlines or relationship operators (`/`, `+`, `[]`); spaces only separate sibling entities inside `[]` (where `+` may be omitted), so separating top-level entities with spaces is a syntax error. For example:
 
   ```
   Part1
-  A
-  camelCaseName
-  under_score_name
+  页头
+  ページ
+  데이터
+  ー
+  _under_score
   ```
 
 - Within the same document, the same entity name can appear on multiple lines, and they will be treated as the same entity. Users do not need to write overly long single lines to express complex hierarchies. For example:
@@ -172,9 +175,9 @@ Unlike arithmetic operators, there is no inherent rule in page layout that divis
 
 ## Styles
 
-`: ;`: Content between `:` and `;` represents style modifications. For example: `A: bg #fda; 70;` means entity A has a background color of #fda and a width of 70%. Style properties are separated by semicolons. The style modification part starts with a colon and ends with a semicolon. Style properties can be complete CSS styles, or abbreviations or style classes provided by **Luming**'s presets.
+`: ;`: Content between `:` and `;` represents style modifications. For example: `A: bg #fda; 70;` means entity A has a background color of #fda and a width of 70%. A style block starts with `:` and contains one or more `<style>;` units; the final `;` cannot be omitted, and the entity before `:` owns the block. Style properties can be complete CSS styles, or abbreviations or style classes provided by **Luming**'s presets.
 
-Paired parentheses inside a style value are part of the value, e.g. `bg rgba(0, 0, 0, 0.5)`, `width calc(100% - 20px)`, or `background url(https://example.com/a.png)`: characters such as `/`, `;`, and `+` inside the parentheses are never interpreted as structure operators. Outside the parentheses, `+` `/` `[` `]` still end the style area (so `A: bg #fda/Footer` means "style of A + structure A / Footer"), and an unmatched `)` also ends it (for groupings such as `(A: bg #fda; / B) + C`).
+Paired parentheses and quotes inside a style value are part of the value, e.g. `bg rgba(0, 0, 0, 0.5)`, `width calc(100% - 20px)`, `background url(https://example.com/a.png)`, or `content "a;b"`: characters such as `/`, `;`, and `+` inside the parentheses or quotes are never interpreted as structure operators. Outside them, `+` `/` `[` `]` still end the style area (so `A: bg #fda;/Footer` means "style of A + structure A / Footer"), and an unmatched `)` also ends it (for groupings such as `(A: bg #fda; / B) + C`).
 
 **HTML escaping at the output layer**: before a style value is written into `style="..."`, `lum` converts `"` `<` `>` `&` into HTML entities (`&quot;` `&lt;` `&gt;` `&amp;`). Browsers decode these entities before CSS parsing, so the rendered result and CSS semantics are unchanged. Escaping is always on and has no off switch — `.luming` provides no way to embed raw HTML inside a style value. Style values containing these characters produce a `warning`; the output is still complete.
 
@@ -304,7 +307,7 @@ Therefore, **Luming**'s text parsing has no situation where 'a later-line defini
 
 - Entities arranged horizontally need to be connected with `+`. However, if they are within `[]` at the same level and there are no other operators that could cause ambiguity, the `+` can be omitted. For example: `A[B C[D E]]` is equivalent to `A [ B + C [ D + E ] ]`. Spaces are still required for separation; otherwise, `BC` would be interpreted as another entity name.
 
-- The trailing `;` in style syntax can be omitted if it is at the end of a line or adjacent to a relationship operator. For example: `A: bg #fda; 70` is equivalent to `A: bg #fda; 70;`. `A: bg #fda/Footer` is equivalent to `A: bg #fda;/Footer`.
+- Styles must start with `:` and end with `;`; the final `;` cannot be omitted. One style block may contain several `<style>;` units, e.g. `A: bg #fda; 70;`; in `A: bg #fda; 70` the `70` is structure, not style. Content after `;` up to the next `Name:` or end of line is structure, e.g. `A: bg #fda;/Footer`, `List [Item: bg #99f; Item Item]`, `List [A: bg; B: bg;]`.
 
 ## Best Practices
 
@@ -469,9 +472,10 @@ Of the following capabilities, Skill Integration has landed; the rest are still 
 ## Skill Integration: install the luming skill into any project
 
 **Implemented.** This repository maintains a **luming skill** — a domain-knowledge file
-for AI coding agents (syntax cheat sheet, authoring conventions, debugging guidance) —
-whose **canonical copy is** **[skill/SKILL.md](skill/SKILL.md)**, the single source of truth.
-Update it whenever the syntax or semantics change (see [AGENTS.md](AGENTS.md)).
+for AI coding agents (syntax cheat sheet, authoring conventions, debugging guidance, and
+how to recognize Luming layout snippets in conversation) — whose **canonical copy is**
+**[skill/SKILL.md](skill/SKILL.md)**, the single source of truth. Update it whenever the
+syntax or semantics change (see [AGENTS.md](AGENTS.md)).
 
 The install location is decided **solely by the arguments**; no tool detection, so the same
 command always behaves the same way:

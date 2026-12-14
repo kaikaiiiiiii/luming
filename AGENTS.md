@@ -49,11 +49,10 @@ src/style.ts 样式 token；src/skill.ts skill 安装/移除；cli.ts 命令行�
 **写作约定：**
 
 - **不要自行新建独立文档，新的内容按如下归类追加或到现有文档中。** 确有必要新增文档，需要明确征询用户。
-- 决策或修正结论必须回到旧结论所在的位置改写或删除；禁止只在新文档或新章节声明旧结论作废，禁止为记录新结论而新建文档。
+- 决策或修正结论必须回到旧结论所在的位置改写或删除，changes.log 除外；禁止只在新文档或新章节声明旧结论作废，禁止为记录新结论而新建文档。
 - 命令一律写**工程内可复现的形式**。
 - **事实按主题归位**：`AGENTS.md` 只放原则/文档地图；具体事实进对应专题文档。
 - 不允许将同一内容写在多处，发现已经写在多处的要删改。
-
 
 ## 常用命令
 
@@ -66,7 +65,7 @@ npm run generate    # node dist/cli.js generate
 npm run playground  # 由模板 + dist 重新生成 playground.html
 npm run verify      # 本地一致性检查：typecheck、测试、矩阵计数、playground/示例可重生成、包入口、文档英文版
 npm run deploy      # 校验工作区干净 -> 重建 -> 同步 playground.html 到 gh-pages 并推送
-npm test            # 先构建，再跑 tests/*.test.js 全部测试与 tests/semantics-matrix.js（当前 17 项）
+npm test            # 先构建，再跑 tests/*.test.js 全部测试与 tests/semantics-matrix.js（当前 19 项）
 ```
 
 CLI 用法、参数与退出码：见 `README.zh-CN.md` § 使用。
@@ -90,5 +89,5 @@ CLI 用法、参数与退出码：见 `README.zh-CN.md` § 使用。
 - 沿用现有 parser/compiler 风格：单一职责的小工具函数，围绕 `src/types.ts` 的类型工作。
 - 诊断收集为 `Diagnostic[]`（挂在 `ParsedDocument` / `CompileResult` 上）；对可恢复的用户输入问题不要抛异常。
 - 测试布局：`parser`（词法/文法/声明/诊断）、`style`（样式 token）、`compile`（语义与页面根）、`render`（HTML 与默认样式）、`cli`（端到端）、`skill`（安装/移除）对应 `tests/*.test.js`；
-  `tests/semantics-matrix.js` 是可独立运行的语义验收矩阵（当前 17 项）。测试跑在 `dist/` 上（pretest 自动构建）。
+  `tests/semantics-matrix.js` 是可独立运行的语义验收矩阵（当前 19 项）。测试跑在 `dist/` 上（pretest 自动构建）。
 - 新语法、新行为、修 bug 必须补用例：语义类进 `semantics-matrix.js`，单元/集成类进对应 `*.test.js`；修 bug 先写复现用例。

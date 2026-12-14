@@ -1,6 +1,6 @@
 {
     "name": "luming-say",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Luming (路明) — a declarative layout DSL for static page structure, compiled to single-file HTML (visual or pure mode).",
     "license": "MIT",
     "author": "kaikaiiiiiii",

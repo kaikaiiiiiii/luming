@@ -1,4 +1,4 @@
-# Luming 解析器实现文档（v0.1 定稿）
+# Luming 解析器实现文档（v0.1.1，v0.1 语义 + 多语言名称与样式块修订）
 
 [简体中文](./parse-rule.md) | [English](./parse-rule.en.md)
 
@@ -58,29 +58,39 @@ interface StyleStatement    { kind: "style"; line: number; raw: string;
 
 ### 2.1 前导样式锚点
 
-正则 `^([A-Za-z][A-Za-z0-9_]*)\s*:\s*` 命中 → 冒号后进入样式区扫描 `scanStyleChunk`：
+行首扫描主体名（字符集见 §2.2）；名称后（允许空格）紧跟 `:` → 进入样式块扫描
+`scanStyleBlock`：
 
-* 扫描到**结构字符**（`+ / [ ]`）或行尾 → 样式区结束；**未配对的 `)`** 同样结束样式区
-  （用于关闭外层 `()` 分组，如 `(A: bg #fda; / B) + C`）；
-* **成对圆括号**属于样式值：遇到 `(` 进入括号深度，括号内的 `+ / [ ] : ;` 等字符均按
-  值字符处理（`bg rgba(0, 0, 0, 0.5)`、`width calc(100% - 20px)`、`url(https://…)`），
-  配对的 `)` 使深度回到 0；
-* 扫描到 `;` 时向前看：若 `;` 之后到下一个结构符 / `;` / 行尾之间**全部是空格分隔的
-  裸名称** → 该 `;` 是样式区与后续兄弟主体的分界
-  （`List [Item: bg #99f; Item Item]` 依赖此规则）；
-* 样式区按 `;` 切分 token（同样按括号深度，括号内的 `;` 不切分），每个 token 经
-  `resolveStyleToken`（§5）解析为 CSS 属性对，**按属性合并**写入 `template.styles`
-  （后行覆盖同名属性）；解析失败 → warning「Unsupported style token」；
-* 样式区之后若还有内容 → 把锚点主体名**拼回**结构表达式
-  （`A: bg #fda/Footer` ≡ 主体级样式声明 + 结构 `A / Footer`）；
+* 样式块语法：`:` 后一个或多个 `<样式>;`；每个样式 token 以顶层 `;` 结束，最后一个 `;`
+  之后才是结构（行尾、其它主体或结构运算符）。
+* **成对圆括号与引号**（`'` / `"`，支持反斜杠转义）属于样式值：内部的 `+ / [ ] : ;` 均按
+  值字符处理（`bg rgba(0, 0, 0, 0.5)`、`width calc(100% - 20px)`、`url(https://…)`、
+  `content "a;b"`）；未配对的 `)` 结束样式区（用于 `(A: bg #fda; / B) + C`）。
+* 样式块在**下一个 `Name:` 锚点**（仅当已至少读到一个顶层 `;` 之后）、结构字符（`+ / [ ]`）、
+  行尾之前结束；结束点是这些边界之前最后一个顶层 `;`。没有顶层 `;` → error
+  「Style block must end with ';'」；空样式块（`A: ;`）→ error。
+* 多个锚点合法：`List [A: bg; B: bg;]` 中 A 的样式在第一个 `;` 结束，`B:` 开启第二个样式块。
+* 样式 token 按顶层 `;` 切分，每个经 `resolveStyleToken`（§5）解析为 CSS 属性对，
+  **按属性合并**写入 `template.styles`（后行覆盖同名属性）；解析失败 → warning。
+* 样式块之后若还有内容 → 把锚点主体名**拼回**结构表达式
+  （`A: bg #fda;/Footer` ≡ 主体级样式声明 + 结构 `A / Footer`）；
   否则本行是纯样式行。
 
 ### 2.2 结构表达式
 
-`tokenizeStructure`：跳过空白；`+ / [ ] ( )` 直接成 token；字母开头的连续序列是名称；
-名称后（允许空格）紧跟 `:` → **行内样式锚点**，同样调用 `scanStyleChunk`，解析出的
-属性对挂在名称 token 上（实例级样式，见 §5 的作用域规则）。其它字符 → error 诊断，
+`tokenizeStructure`：跳过空白；`+ / [ ] ( )` 直接成 token；名称字符按下面规则、以 Unicode
+code point 遍历；名称后（允许空格）紧跟 `:` → **行内样式锚点**，同样调用 `scanStyleBlock`，
+解析出的属性对挂在名称 token 上（实例级样式，见 §5 的作用域规则）。其它字符 → error 诊断，
 放弃该行。
+
+名称字符集（v0.1.1）：
+
+* 首字符：ASCII `A-Z/a-z`；Han / Hiragana / Katakana 的预组合单字符；Hangul 预组合音节
+  `U+AC00–D7A3`；`_`；`ー`。不能以 ASCII 数字开头。
+* 后续字符：上述字符 + ASCII `0-9`。
+* 不允许：组合记号（`\p{M}`）、Hangul jamo/兼容 jamo、其他文字系统、全角字母/数字、
+  `〆` / `・` / `ｰ` / `ﾞ` / `ﾟ`、标点与 emoji。名称按原码点比较、大小写敏感（不做 Unicode
+  规范化）；预组合与组合形式（`が` vs `か`+U+3099、`가` vs `가`）不相等。
 
 `ExpressionParser`（递归下降）：
 
@@ -226,7 +236,7 @@ for stmt in structureStatements:
 
 ## 7. 验证用例矩阵
 
-以下用例由 `tests/semantics-matrix.js` 自动化验证（`npm test` 的一部分，当前 17 项全部通过；
+以下用例由 `tests/semantics-matrix.js` 自动化验证（`npm test` 的一部分，当前 19 项全部通过；
 用例数由脚本按实际执行数动态打印）：
 
 | 用例 | 结果 |
@@ -244,7 +254,9 @@ for stmt in structureStatements:
 | `Row [Col[Titles] + Col[Body]]` | 两栏各异（同行并行） |
 | `List [Item[Icon] Item Item]` | 仅第一项含 Icon（同行声明不入池） |
 | `List [Item: bg #99f; Item Item]` + `Item: bg #f99;` | 首项 #99f，其余 #f99 |
-| `A: bg #fda/Footer` | 主体级样式 + 结构 `A / Footer` |
+| `A: bg #fda;/Footer` | 主体级样式 + 结构 `A / Footer` |
+| `页头 / 主区 [ 标签 / 内容 ]` | CJK 名称按 code point 解析 |
+| `List [A: bg red; B: bg blue;]` | 同行多个样式锚点 |
 | quickstart + `Main [Good Bad]` | Good Bad 胜（跨行覆盖侵入行内） |
 | `Row[...]` + `Col [Common]` | 后行独立声明胜出 |
 | `A [ X ]` + `A [ Y ]` | 重声明 warning，`A[Y]` 生效 |
@@ -256,7 +268,8 @@ for stmt in structureStatements:
 * **括号外的 `/` 仍是结构符**：`font 12px/1.5 Arial` 这类 CSS 简写暂无法直接书写
   （括号内的 `/` 不受影响）；样式值含未配对括号时无法推断边界，会按无意义 token
   报 warning（或引发结构行 error）。
-* **行内样式与兄弟主体的分界**依赖 §2.1 的裸名称启发式；样式值本身是裸名称序列时
-  （罕见）应改写到独立样式行。
-* **启发式误吞同级主体**（如 `List [Item: bg #99f Item Item]` 漏写 `;`）无法被
-  完全判定；解析结束时会给出「疑似吞并同级主体」warning，但仍建议显式补 `;`。
+* **行内样式与兄弟主体的分界**由 `;` 终结：样式块是 `:` 后一个或多个 `<样式>;`，`;` 之后
+  的内容是结构；结构部分不能以 `;` 结尾，否则会被当成样式 token。
+* **引号**：`'` / `"` 内的 `;` / `:` / 运算符是值字符；未闭合引号按 error 处理。
+* **样式值中的 `Name:`**：在引号/括号外、并且样式块已至少有一个 `;` 之后出现 `Name:`，会被
+  当作新锚点；需要字面写这种值时请加引号。

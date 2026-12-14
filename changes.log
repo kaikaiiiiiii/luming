@@ -9,6 +9,25 @@
 
 ---------------------------------------------------------------------
 
+## 2026-12-14（第二轮）
+
+* [语法] v0.1.1：主体名支持多语言 Unicode，样式块语法收紧（破坏性，按初始设计阶段处理，不用 v0.2）：
+  * 名称字符集：ASCII 拉丁字母；汉字、平假名、片假名（预组合单字符）；韩文预组合音节
+    `U+AC00–D7A3`；`_`；`ー`。首字符不能是 ASCII 数字（`_`、`ー` 可开头），后续可加 ASCII
+    `0-9`；精确码点、大小写敏感、不做 Unicode 规范化。组合记号、Hangul jamo、其他文字系统、
+    全角字母/数字、`〆`/`・`/`ｰ`/`ﾞ`/`ﾟ`、标点与 emoji 不允许。
+  * 样式块定义为 `:` `(样式 ";")+`：末尾 `;` 必填；样式块在下一个 `Name:`、结构符或行尾前
+    的最后一个顶层 `;` 结束，之后是结构；同行多个 `Name:` 锚点合法
+    （`List [A: bg red; B: bg blue;]`）；圆括号/引号内的 `;` 属于值。
+  * 删除旧的"`;` 后裸名称"启发式与「疑似吞并同级主体」warning；`A: bg red`、
+    `A: bg #fda/Footer`、`A: bg #fda; 70` 等旧写法不再合法（需 `A: bg red;`、
+    `A: bg #fda;/Footer`、`A: bg #fda; 70;`）。
+  * tokenizer 按 Unicode code point 遍历；`README.zh-CN` / `README` / `docs/parse-rule` /
+    `skill/SKILL` 与测试、playground 同步；`package.json` 版本升至 `0.1.1`。
+  * 测试：102 项单测 + 19 项语义矩阵。
+* [工具] skill 收敛为纯语法知识：移除 CLI 命令、安装、退出码与编译说明；CLI 用法统一见
+  README §使用，skill 只负责语法与对话中的 Luming 识别。
+
 ## 2026-12-14
 
 * [工具] 第二轮评审修复：
@@ -36,6 +55,16 @@
   * playground `styleSegments` 按括号深度切分（`url(data:…;base64,…)` 不再被拆段），
     新增 `tests/playground.test.js` parity 用例。
   * 测试：97 项单测 + 17 项矩阵。
+* [工具] skill 增加对话中的识别规则（用户与 agent 的共享词汇）：
+  * frontmatter `description` 声明：页面布局 / UI 讨论中出现 Luming 语法（fenced `luming`
+    块、`A / B`、`B [ ... ]`、样式行）时加载本 skill，即使没有 `.luming` 文件。
+  * 新增 “Recognizing Luming in conversation”：识别特征词与代码块；把片段读作结构意图，
+    不强制立即转 DOM；散文中的额外要求（如置顶不滚动）单独处理；按上下文解释、讨论或
+    编译；示例为 `StickHeader [ SiteName + Toolbox + About + Spacer + LangSwitcher ]`。
+  * README（中英）§Skill 集成同步说明该识别职责。
+  * CLI 部分收敛为“如何编译/验证”的精简说明：保留典型命令、stdin/stdout、pure/visual 与
+    退出码；删除 `skill install/remove` 元命令与 `npx` 声明；强调优先使用项目脚本或
+    `package.json` 中的依赖。
 
 ## 2026-12-13
 

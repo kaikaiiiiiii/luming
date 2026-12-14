@@ -72,8 +72,8 @@ test("later style line overrides same property only", () => {
 });
 
 test("trailing structure after style anchor continues from the anchored entity", () => {
-    const doc = parse("A: bg #fda/Footer");
-    assert.deepEqual(structuresOf("A: bg #fda/Footer"), ["(column A Footer)"]);
+    const doc = parse("A: bg #fda;/Footer");
+    assert.deepEqual(structuresOf("A: bg #fda;/Footer"), ["(column A Footer)"]);
     assert.deepEqual(doc.templates.A.styles, { "background-color": "#fda" });
     assert.equal(doc.statements.filter((s) => s.kind === "style").length, 1);
 });
@@ -167,12 +167,107 @@ test("style values with HTML-special characters warn about output escaping", () 
     assert.match(warnings[0].message, /HTML 特殊字符/);
 });
 
-test("a style chunk that swallows sibling entities warns instead of staying silent", () => {
+test("a style block without a terminating ; is an error", () => {
     const doc = parse("List [Item: bg #99f Item Item]");
     assert.ok(
-        doc.diagnostics.some((d) => d.level === "warning" && /吞并/.test(d.message)),
-        "expected a swallowed-sibling warning"
+        doc.diagnostics.some(
+            (d) => d.level === "error" && /Style block must end with ';'/.test(d.message)
+        ),
+        "expected an unterminated style-block error"
     );
-    // The heuristic only warns; the (lossy) parse result itself is unchanged.
-    assert.deepEqual(structuresOf("List [Item: bg #99f Item Item]"), ["List[Item]"]);
+    assert.deepEqual(structuresOf("List [Item: bg #99f Item Item]"), []);
+});
+
+test("Unicode entity names: CJK, Japanese, Korean, ー and _", () => {
+    for (const source of [
+        "页头 / 主区 [ 标签 / 内容 ]",
+        "ページ [ データ ]",
+        "데이터 [ 목록 ]",
+        "ー [ _名 ]",
+        "々 / ゝ / ゞ / ヽ / ヾ",
+    ]) {
+        const doc = parse(source);
+        assert.equal(
+            doc.diagnostics.filter((d) => d.level === "error").length,
+            0,
+            source
+        );
+    }
+    assert.deepEqual(parse("页头 / 主区 [ 标签 / 内容 ]").templateOrder, [
+        "页头",
+        "主区",
+        "标签",
+        "内容",
+    ]);
+});
+
+test("precomposed kana/Hangul are allowed, combining marks are not", () => {
+    assert.equal(parse("が / ゞ / ヽ").diagnostics.filter((d) => d.level === "error").length, 0);
+    assert.ok(
+        parse("か\u3099 / B").diagnostics.some(
+            (d) => d.level === "error" && /Invalid character '゙'/.test(d.message)
+        )
+    );
+    assert.ok(
+        parse("가 [ 가 ]").diagnostics.some(
+            (d) => d.level === "error" && /Invalid character 'ᄀ'/.test(d.message)
+        )
+    );
+});
+
+test("full-width punctuation and non-ASCII Latin are rejected", () => {
+    assert.ok(
+        parse("页头：bg red;").diagnostics.some(
+            (d) => d.level === "error" && /Invalid character '：'/.test(d.message)
+        )
+    );
+    assert.ok(
+        parse("Ａ / B").diagnostics.some(
+            (d) => d.level === "error" && /Invalid character 'Ａ'/.test(d.message)
+        )
+    );
+});
+
+test("astral and compatibility Han names are supported with exact code points", () => {
+    const doc = parse("𠀀 / 𠮷\n﨑 / 崎");
+    assert.deepEqual(doc.templateOrder, ["𠀀", "𠮷", "﨑", "崎"]);
+    assert.equal(doc.diagnostics.filter((d) => d.level === "error").length, 0);
+});
+
+test("style blocks require ; and allow multiple anchors", () => {
+    const simple = parse("A: bg red; 70;");
+    assert.deepEqual(simple.templates.A.styles, {
+        "background-color": "red",
+        width: "70%",
+    });
+
+    const cssPair = parse("A: bg red; position fixed;");
+    assert.deepEqual(cssPair.templates.A.styles, {
+        "background-color": "red",
+        position: "fixed",
+    });
+
+    const missing = parse("A: bg red; position fixed");
+    assert.ok(
+        missing.diagnostics.some(
+            (d) => d.level === "error" && /Unexpected token 'position'/.test(d.message)
+        )
+    );
+
+    const multi = parse("List [A: bg red; B: bg blue;]");
+    assert.equal(multi.diagnostics.filter((d) => d.level === "error").length, 0);
+    const row = multi.statements[0].expression.content;
+    assert.deepEqual(row.children[0].inlineStyles, [
+        { key: "background-color", value: "red" },
+    ]);
+    assert.deepEqual(row.children[1].inlineStyles, [
+        { key: "background-color", value: "blue" },
+    ]);
+
+    const quoted = parse('A: content "a;b";');
+    assert.deepEqual(quoted.templates.A.styles, { content: '"a;b"' });
+    const url = parse("A: bg url(data:image/png;base64,AAAA);");
+    assert.deepEqual(url.templates.A.styles, {
+        "background-color": "url(data:image/png;base64,AAAA)",
+    });
 });

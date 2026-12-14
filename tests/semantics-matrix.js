@@ -100,7 +100,7 @@ case1("inline style binds to first instance only", "List [Item: bg #99f; Item It
     "List\n  (+)\n    Item{background-color=#99f}\n    Item{background-color=#f99}\n    Item{background-color=#f99}",
 ]);
 // 13
-case1("trailing structure after style anchor", "A: bg #fda/Footer", 1, [
+case1("trailing structure after style anchor", "A: bg #fda;/Footer", 1, [
     "(/)\n  A{background-color=#fda}\n  Footer",
 ]);
 // 14
@@ -115,6 +115,14 @@ case1("later standalone beats earlier written", "Row [ Col[Titles] + Col[Body] ]
 case1("redeclaration warning emitted", "A [ X ]\nA [ Y ]", 1, [
     "A\n  Y",
 ], 1);
+// 17
+case1("CJK entity names", "页头 / 主区 [ 标签 / 内容 ]", 1, [
+    "(/)\n  页头\n  主区\n    (/)\n      标签\n      内容",
+]);
+// 18
+case1("multiple inline style anchors", "List [A: bg red; B: bg blue;]", 1, [
+    "List\n  (+)\n    A{background-color=red}\n    B{background-color=blue}",
+]);
 
 console.log(failures === 0 ? `\nALL ${cases} CASES PASS` : `\n${failures} CASE(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

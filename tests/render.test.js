@@ -96,23 +96,23 @@ test("pure mode emits only author styles and layout flex", () => {
 });
 
 test("style values are escaped: quotes cannot break the style attribute", () => {
-    const visual = render('A: bg red" onmouseover="alert(1)');
+    const visual = render('A: bg red" onmouseover="alert(1);');
     assert.ok(visual.includes("&quot;"));
     assert.ok(!/onmouseover="alert/.test(visual));
 
-    const pure = render('A: bg red" onmouseover="alert(1)', { pure: true });
+    const pure = render('A: bg red" onmouseover="alert(1);', { pure: true });
     assert.ok(pure.includes("&quot;"));
     assert.ok(!/onmouseover="alert/.test(pure));
 });
 
 test("style values cannot inject elements through url(...)", () => {
-    const html = render('A: background url(https://e.com/a"><img src=x>)');
+    const html = render('A: background url(https://e.com/a"><img src=x>");');
     assert.ok(!html.includes("<img"));
     assert.ok(html.includes("&quot;"));
 });
 
 test("legal CSS quotes stay intact through entity decoding", () => {
-    const html = render('A: font-family "Segoe UI"');
+    const html = render('A: font-family "Segoe UI";');
     assert.ok(html.includes("&quot;Segoe UI&quot;"));
 });
 
@@ -123,7 +123,7 @@ test("renderPreviewHtml delegates to the single page renderer", () => {
 });
 
 test("control characters in style values are stripped from output", () => {
-    const source = "A: bg x\u001bPq#0#1\u001b\\\u009b";
+    const source = "A: bg x\u001bPq#0#1\u001b\\\u009b;";
     for (const options of [{}, { pure: true }, { fullDocument: true }]) {
         const html = renderPageHtml(compile(source), options);
         assert.ok(!html.includes("\u001b"), JSON.stringify(options));

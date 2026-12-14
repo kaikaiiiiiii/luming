@@ -1,4 +1,4 @@
-# Luming parser implementation document (v0.1 finalized)
+# Luming parser implementation document (v0.1.1; v0.1 semantics + multilingual names and style-block revision)
 
 [简体中文](./parse-rule.md) | [English](./parse-rule.en.md)
 
@@ -60,31 +60,46 @@ Lines are split by `/\r?\n/` and trimmed; empty lines are skipped. Handling of e
 
 ### 2.1 Leading style anchor
 
-When the regex `^([A-Za-z][A-Za-z0-9_]*)\s*:\s*` matches, scanning of the style region starts after the
-colon via `scanStyleChunk`:
+The entity name is scanned at the start of the line (character set in §2.2); a name followed (spaces
+allowed) by `:` starts the style block, scanned by `scanStyleBlock`:
 
-* Reaching a **structure character** (`+ / [ ]`) or the end of the line → the style region ends; an
-  **unpaired `)`** also ends the style region (used to close an outer `()` group, e.g. `(A: bg #fda; / B) + C`);
-* **Paired parentheses** belong to the style value: on `(` the paren depth increases, and characters such as
-  `+ / [ ] : ;` inside the parentheses are all handled as value characters (`bg rgba(0, 0, 0, 0.5)`,
-  `width calc(100% - 20px)`, `url(https://…)`), while a matched `)` brings the depth back to 0;
-* On reaching a `;` the scanner looks ahead: if everything between that `;` and the next structure character /
-  `;` / end of line is **space-separated bare names** → this `;` is the boundary between the style region and
-  the following sibling entities (`List [Item: bg #99f; Item Item]` relies on this rule);
-* The style region is split into tokens by `;` (also by paren depth, so a `;` inside parentheses does not
-  split), and each token is resolved through `resolveStyleToken` (§5) into CSS property pairs that are
-  written into `template.styles` **merged per property** (later lines override same-named properties);
-  a failed parse → warning "Unsupported style token";
-* If content follows the style region → the anchor entity name is **spliced back** into the structure
-  expression (`A: bg #fda/Footer` ≡ entity-level style declaration + structure `A / Footer`);
+* Style block grammar: `:` followed by one or more `<style>;` units; every style token ends with a
+  top-level `;`, and only after the final `;` does structure begin (end of line, another entity, or a
+  structure operator).
+* **Paired parentheses and quotes** (`'` / `"`, backslash escapes supported) belong to the style value:
+  characters such as `+ / [ ] : ;` inside them are value characters (`bg rgba(0, 0, 0, 0.5)`,
+  `width calc(100% - 20px)`, `url(https://…)`, `content "a;b"`); an unpaired `)` ends the style region
+  (used to close an outer `()` group, e.g. `(A: bg #fda; / B) + C`).
+* The style block ends before the next `Name:` anchor (only after at least one top-level `;` has
+  been read), a structure character (`+ / [ ]`), or the end of the line; its end is the last
+  top-level `;` before that boundary. No top-level `;` → error "Style block must end with ';'";
+  an empty style block (`A: ;`) → error.
+* Multiple anchors are legal: in `List [A: bg; B: bg;]` A's style ends at the first `;` and `B:` opens
+  the second style block.
+* Style tokens are split on top-level `;`, resolved through `resolveStyleToken` (§5) into CSS property
+  pairs, and written into `template.styles` **merged per property** (later lines override same-named
+  properties); a failed parse → warning.
+* If content follows the style block → the anchor entity name is **spliced back** into the structure
+  expression (`A: bg #fda;/Footer` ≡ entity-level style declaration + structure `A / Footer`);
   otherwise this line is a pure style line.
 
 ### 2.2 Structure expression
 
-`tokenizeStructure`: skip whitespace; `+ / [ ] ( )` become tokens directly; a contiguous run starting with a
-letter is a name; a name followed (spaces allowed) by `:` → **inline style anchor**, which likewise calls
-`scanStyleChunk`, and the resolved property pairs are attached to the name token (instance-level styles, see
-the scope rules in §5). Any other character → error diagnostic, and the line is abandoned.
+`tokenizeStructure`: skip whitespace; `+ / [ ] ( )` become tokens directly; name characters follow the
+rules below and are traversed by Unicode code point; a name followed (spaces allowed) by `:` →
+**inline style anchor**, which likewise calls `scanStyleBlock`, and the resolved property pairs are
+attached to the name token (instance-level styles, see the scope rules in §5). Any other character →
+error diagnostic, and the line is abandoned.
+
+Name character set (v0.1.1):
+
+* First character: ASCII `A-Z/a-z`; Han / Hiragana / Katakana precomposed single code points;
+  precomposed Hangul syllables `U+AC00–D7A3`; `_`; `ー`. It cannot be an ASCII digit.
+* Later characters: the above plus ASCII `0-9`.
+* Not allowed: combining marks (`\p{M}`), Hangul jamo/compatibility jamo, other writing systems,
+  full-width letters/digits, `〆` / `・` / `ｰ` / `ﾞ` / `ﾟ`, punctuation and emoji. Names are compared by
+  exact code point and are case-sensitive (no Unicode normalization); precomposed and composed forms
+  (`が` vs `か`+U+3099, `가` vs `가`) are not equal.
 
 `ExpressionParser` (recursive descent):
 
@@ -238,7 +253,7 @@ Scope and priority:
 
 ## 7. Verification case matrix
 
-The following cases are verified automatically by `tests/semantics-matrix.js` (part of `npm test`; all 17
+The following cases are verified automatically by `tests/semantics-matrix.js` (part of `npm test`; all 19
 currently pass; the case count is printed dynamically by the script from the number actually executed):
 
 | Case | Result |
@@ -256,7 +271,9 @@ currently pass; the case count is printed dynamically by the script from the num
 | `Row [Col[Titles] + Col[Body]]` | two distinct columns (parallel within a line) |
 | `List [Item[Icon] Item Item]` | only the first item contains Icon (same-line declarations are not in the pool) |
 | `List [Item: bg #99f; Item Item]` + `Item: bg #f99;` | first item #99f, the rest #f99 |
-| `A: bg #fda/Footer` | entity-level styles + structure `A / Footer` |
+| `A: bg #fda;/Footer` | entity-level styles + structure `A / Footer` |
+| `页头 / 主区 [ 标签 / 内容 ]` | CJK names parsed by code point |
+| `List [A: bg red; B: bg blue;]` | multiple style anchors on one line |
 | quickstart + `Main [Good Bad]` | Good Bad wins (cross-line override intrudes into a line) |
 | `Row[...]` + `Col [Common]` | the later line's independent declaration wins |
 | `A [ X ]` + `A [ Y ]` | re-declaration warning, `A[Y]` takes effect |
@@ -270,8 +287,9 @@ currently pass; the case count is printed dynamically by the script from the num
   cannot be written directly yet (a `/` inside parentheses is unaffected); when a style value contains unpaired
   parentheses the boundary cannot be inferred, so a warning is reported for a meaningless token (or a
   structure-line error is triggered).
-* **The boundary between inline styles and sibling entities** relies on the bare-name heuristic of §2.1; when the
-  style value itself is a sequence of bare names (rare), it should be rewritten into a separate style line.
-* **The heuristic wrongly swallowing sibling entities** (e.g. `List [Item: bg #99f Item Item]` with the `;`
-  omitted) cannot be fully decided; a 「疑似吞并同级主体」 warning is emitted at the end of parsing, but
-  explicitly adding the `;` is still recommended.
+* **The boundary between inline styles and sibling entities** is terminated by `;`: a style block is
+  `:` followed by one or more `<style>;`, and content after `;` is structure; structure must not end
+  with `;` (otherwise it becomes a style token).
+* **Quotes**: `;` / `:` / operators inside `'` / `"` are value characters; an unclosed quote is an error.
+* **`Name:` inside a style value**: outside quotes/parentheses, and after at least one `;`, a `Name:`
+  is treated as a new anchor; quote such values if they are meant literally.

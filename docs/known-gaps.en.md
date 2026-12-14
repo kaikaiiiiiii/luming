@@ -58,12 +58,11 @@ later, add `exports` / `types` and document it then.
 - `git worktree remove --force`: on 2026-12-13 this was **kept as is** — the temporary
   worktree is disposable by design, so no extra check of uncommitted changes is made.
 
-## 5. The style-boundary heuristic can still swallow sibling entities (P1)
+## 5. The style-boundary heuristic (resolved)
 
-`List [Item: bg #99f Item Item]` (a missing `;`) swallows both sibling `Item`s. Since
-2026-12-13 the parser emits a "style value may have swallowed a sibling entity" warning when
-parsing finishes, but the root cause remains (a bare-name heuristic cannot decide
-conclusively); a thorough fix needs clearer rules for where the style region ends.
+Since v0.1.1 there is no bare-name heuristic: a style block is `:` `(style ";")+`, the final `;` is
+mandatory, and a missing `;` is an error; `List [Item: bg #99f Item Item]` now reports
+"Style block must end with ';'" instead of silently swallowing siblings.
 
 ## 6. Lifecycle of preview temporary files (P2)
 

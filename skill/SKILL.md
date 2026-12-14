@@ -1,23 +1,54 @@
 ---
 name: luming
-description: Write, review, and debug Luming (.luming) page-structure files and compile them with the luming CLI into HTML. Use when a task involves .luming files, page-layout sketches written in Luming DSL, or the luming CLI.
+description: "Write, review, and debug Luming (.luming) page-structure files and understand their HTML output. Also use when a page-layout or UI discussion contains Luming syntax (a fenced luming block, A / B, B [ ... ], entity style lines), even without a .luming file — the user is expressing layout intent."
 ---
 
 # Luming (.luming) authoring guide
 
 Luming is a small text DSL that describes **static page structure** — boxes, containment,
-layout order, and light styling. One `.luming` file is exactly one page. It compiles to HTML:
-
-- `lum g -i page.luming -o page.html` writes an HTML fragment;
-- `lum g -i page.luming --html -o page.html` writes a complete single-file document;
-- `lum preview page.luming` opens the result in the default browser.
-
-The CLI command is `lum` (npm package `luming-say`), so `npx luming-say <command>` is
-equivalent when nothing is installed. The CLI emits HTML only; it does not generate
-framework component code.
+layout order, and light styling. One `.luming` file is exactly one page. This skill covers the
+language itself.
 
 There are no variables, loops, data binding, events, selectors, or runtime. If a task needs
 those, express only the structure in Luming and handle behavior in the surrounding code.
+
+## Recognizing Luming in conversation
+
+The user and this skill share one vocabulary: when a page-layout discussion contains Luming
+syntax, the user is expressing page structure, not necessarily asking for an immediate render.
+
+Treat these as signals to consult this skill and read the content as a Luming layout:
+
+- a fenced code block tagged `luming`, or a path ending in `.luming`;
+- Luming tokens inside a UI/layout discussion: `A / B`, `A + B`, `B [ ... ]`, `Name: bg ...;`;
+- phrases such as “按这个布局” “用 luming 表达” “结构是这样” “页面骨架是” together with
+  such syntax.
+
+When you detect one:
+
+1. Read the snippet as one page: entities, containment, vertical/horizontal order, styles.
+2. Treat it as structural intent. The surrounding prose may carry requirements Luming cannot
+   express (sticky positioning, behavior, data, responsiveness); keep those separate and
+   combine them only when implementing.
+3. Match the response to the conversation: explain, discuss, or iterate at the structural
+   level; produce a DOM tree or HTML only when the user asks for it, or when implementation
+   is clearly the task.
+4. When implementation is asked for, translate the structure using the project's existing
+   conventions; if no build setup exists, expand the snippet deterministically and state
+   assumptions. Do not invent entities, styles, or behavior.
+5. If the snippet and the prose disagree, or the intent is ambiguous, ask one short question
+   instead of guessing.
+
+Example — the user says:
+
+```luming
+StickHeader [ SiteName + Toolbox + About + Spacer + LangSwitcher ]
+```
+
+and adds prose: “我希望这个页面顶部有一个无论如何都置顶不随页面滚动移动的顶部条”.
+Interpretation: `StickHeader` is a horizontal row of five children; “always on top / does not
+scroll” is a prose-level CSS/behavior requirement, not encoded in the snippet. Do not jump to
+DOM conversion; discuss or implement according to the conversation.
 
 ## Cheat sheet
 
@@ -29,8 +60,12 @@ those, express only the structure in Luming and handle behavior in the surroundi
 | `(A + B)` | grouping / layout-operand priority only; not a container, cannot be styled |
 | precedence in one line | `[]` > `()` > `+` > `/` |
 
-- Entity names: ASCII letter first, then letters/digits/underscore (`Header`, `Form1`,
-  `under_score`). Case-sensitive. Prefer meaningful, page-specific names over `Container`.
+- Entity names: ASCII `A-Z/a-z`; Han, Hiragana and Katakana precomposed single characters;
+  precomposed Hangul syllables (`U+AC00–D7A3`); `_`; `ー`. The first character cannot be an ASCII
+  digit (`_` and `ー` may start a name); later characters may also use ASCII `0-9`. Names are
+  case-sensitive and compared by exact code point (no Unicode normalization). Combining marks,
+  Hangul jamo, other writing systems, full-width letters/digits, punctuation and emoji are not
+  allowed. Examples: `Header`, `Form1`, `页头`, `ページ`, `데이터`, `ー`, `_under_score`.
 - Multi-line composition is the recommended style. All lines of one file are merged before
   rendering, so later lines may reference or refine entities defined earlier:
 
@@ -42,8 +77,11 @@ those, express only the structure in Luming and handle behavior in the surroundi
 
 - Inside `[]`, adjacent entities may omit `+`: `A[B C]` is `A [ B + C ]` (whitespace is
   still required). At the top level `+` is mandatory.
-- Styles: `Name: token; token; ...` — `:` starts the style block, `;` separates tokens,
-  the trailing `;` is optional at end of line or next to an operator.
+- Styles: `Name: <style>; <style>; ...` — `:` starts the style block; it contains one or more
+  `<style>;` units and the final `;` is **mandatory**. After the last `;` comes either the end of
+  the line or other entities; an entity followed by `:` opens its own style block
+  (`List [A: bg red; B: bg blue;]`). A `;` inside parentheses or quotes is part of the value
+  (`content "a;b"`, `url(data:image/png;base64,…)`).
   - `bg <color>` → `background-color`; `rd <n>` → `border-radius` (bare number gets `px`);
   - `tab` / `card` / `label` → preset CSS classes;
   - a bare number or percentage → width (`70` → `width: 70%`);
@@ -98,31 +136,12 @@ those, express only the structure in Luming and handle behavior in the surroundi
    containment, and `()` only for layout grouping.
 2. Put container interiors on their own lines; reference copies bare.
 3. Add styles last, using shorthands before raw CSS.
-4. Preview and inspect: `lum preview page.luming` (opens the browser), or
-   `lum g -i page.luming --html -o page.html`. Diagnostics print to stderr; any
-   `error`-level diagnostic makes the exit code `1` (outputs are still written).
-5. Integrate into a toolchain: pipe the document in and take HTML on stdout —
-   `cat page.luming | lum g --pure`. Pure mode emits only your declared styles plus
-   layout-essential flex CSS; visual mode (the default) adds Luming's default look.
-6. Never hand-edit generated HTML — edit the `.luming` source and regenerate.
-
-## CLI quick reference
-
-```bash
-lum g -i <input.luming> [-o <output.html>] [--pure] [--html]
-lum preview <input.luming>
-lum skill install [--path <tool-root>] [--force]
-lum skill remove [--path <tool-root>] [--all]
-```
-
-`g` reads stdin when `-i` is absent and writes stdout when `-o` is absent, so it works as a
-pipe filter. Without a global install: `npx luming-say g ...`.
-
-Exit codes: `0` success or warnings only; `1` an error-level diagnostic or a runtime error.
-Unknown style tokens are warnings (token dropped); unparseable structure lines are errors
-(line skipped).
+4. Never hand-edit generated HTML — edit the `.luming` source.
 
 ## Common diagnostics and fixes
+
+A `warning` drops the offending token and continues; an `error` skips the line and means the
+output is incomplete.
 
 | Message | Likely cause | Fix |
 | --- | --- | --- |
@@ -151,6 +170,6 @@ before rendering.
 
 ## Canonical references
 
-This skill is self-sufficient for Luming v0.1. In the Luming repository, the authoritative
+This skill is self-sufficient for Luming v0.1.1. In the Luming repository, the authoritative
 specification is `README.zh-CN.md`; implementation-level semantics are in
 `docs/parse-rule.md`, style presets in `docs/style.md`, and change history in `changes.log`.

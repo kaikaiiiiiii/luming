@@ -134,8 +134,7 @@ see L15965-16025.
 
 ### 2.3 Style syntax
 
-- `Name: token; token; ...`: starts with `:`, separates with `;`, and the last `;` may be omitted at end
-  of line (L7121-7130).
+- `Name: token; token; ...`: starts with `:`, separates with `;`, and the last `;` **cannot be omitted** (since 2026-12-14; it was previously optional, which caused style/entity boundary ambiguity).
 - **Structural operators are forbidden in the property area**: `+ / () []` must not appear in style
   values (L8590-8599).
 - **Relaxation of 2026-11-27 (within the scope of the user task "clear the engineering debt")**:
@@ -400,12 +399,11 @@ The formal draft of the "Luming v1 Recursive Expansion Rules" (L14036-14199):
 3. **The exact granularity of override**: `B [ A ]` followed by `B / C` (the new line writes no `[]`) —
    does B's child structure keep A? Under the constraint model the tendency is to keep it (the second
    line declares only a same-level relation); this needs to be written as an explicit clause.
-4. **The boundary between the style area and the structure area**: the README's "rule tolerance"
-   promises `A: bg #fda;/Footer` (style followed by structure), but a style value and the `/` separator
-   are ambiguous (`bg #fda/Footer`). A precise grammar is needed: the end condition of an inline style,
-   and the rules for when a value contains characters such as `(`, `,`, `/` (`rgba(...)`,
-   `cubic-bezier(...)`, pseudo-classes). (Partially resolved 2026-11-27: **paired parentheses** inside
-   a value are relaxed, see §2.3; the ambiguity of `/` outside parentheses is still open.)
+4. **Boundary between the style area and the structure area (resolved 2026-12-14)**: a style block is
+   `:` `(style ";")+`, and the final `;` is mandatory; it ends at the last top-level `;` before the
+   next `Name:`, a structure operator, or the end of line, and what follows is structure. A `;` inside
+   parentheses or quotes belongs to the value; the old `A: bg #fda/Footer` is no longer legal — write
+   `A: bg #fda;/Footer`. See parse-rule §2.1.
 5. **Binding direction of inline styles**: `Item + Item: bg red` binds to the second (the nearest) Item —
    the README does not state this; the clause "`:` binds to the nearest preceding Identifier" needs
    confirmation.

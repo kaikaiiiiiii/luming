@@ -154,7 +154,7 @@ test("g --pure --html emits no empty style block", () => {
 });
 
 test("diagnostics escape terminal control characters", () => {
-    const result = run(["g"], { input: "A: foo\u001b\u0007bar" });
+    const result = run(["g"], { input: "A: foo\u001b\u0007bar;" });
     assert.equal(result.status, 0, result.stderr);
     assert.ok(result.stderr.includes("\\u001b"));
     assert.ok(result.stderr.includes("\\u0007"));
@@ -201,7 +201,7 @@ test("g --pure emits exactly the styles the author wrote", () => {
 });
 
 test("g strips control characters from style values on stdout", () => {
-    const result = run(["g"], { input: "A: bg x\u001bPq#0#1\u001b\\" });
+    const result = run(["g"], { input: "A: bg x\u001bPq#0#1\u001b\\;" });
     assert.equal(result.status, 0, result.stderr);
     assert.ok(!result.stdout.includes("\u001b"), "raw ESC must not reach stdout");
 });
